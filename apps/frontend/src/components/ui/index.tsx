@@ -335,12 +335,15 @@ export function FormField({ label, error, children, required }: {
   );
 }
 
-export function Input({ value, onChange, placeholder, type = 'text', required }: {
+export function Input({ value, onChange, placeholder, type = 'text', required, min, max, step }: {
   value: string | number;
   onChange: (v: string) => void;
   placeholder?: string;
   type?: string;
   required?: boolean;
+  min?: number | string;
+  max?: number | string;
+  step?: number | string;
 }) {
   return (
     <input
@@ -349,6 +352,9 @@ export function Input({ value, onChange, placeholder, type = 'text', required }:
       onChange={e => onChange(e.target.value)}
       placeholder={placeholder}
       required={required}
+      min={min}
+      max={max}
+      step={step}
       style={{
         background: 'rgba(255,255,255,0.03)',
         border: '1px solid rgba(79,195,247,0.12)',

@@ -1,0 +1,19 @@
+{
+  "name": "@supply-chain/passerelle-automates",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Passerelle automates (OPC UA, Modbus TCP) vers l'ERP Supply Chain",
+  "main": "passerelle.js",
+  "scripts": {
+    "start": "node passerelle.js config.json",
+    "automate-virtuel": "node automate-virtuel.js 600"
+  },
+  "engines": { "node": ">=18" },
+  "dependencies": {
+    "modbus-serial": "^8.0.25",
+    "node-opcua-client": "^2.186.0"
+  },
+  "optionalDependencies": {
+    "node-opcua": "^2.186.0"
+  }
+}

@@ -1,0 +1,7 @@
+npm error Lifecycle script `dev` failed with error:
+npm error code 3221226505
+npm error path D:\supply-chain\apps\backend
+npm error workspace @supply-chain/backend@1.0.0
+npm error location D:\supply-chain\apps\backend
+npm error command failed
+npm error command C:\WINDOWS\system32\cmd.exe /d /s /c ts-node -r tsconfig-paths/register src/main.ts

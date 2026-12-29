@@ -27,7 +27,8 @@ import { diskStorage } from 'multer';
 import { extname, join } from 'path';
 import { existsSync, mkdirSync } from 'fs';
 import { Response } from 'express';
-import { IsString, IsOptional, IsBoolean, IsNumber } from 'class-validator';
+import { IsString, IsOptional, IsBoolean, IsNumber, IsDateString } from 'class-validator';
+import { SuiviPiloteController, SuiviPiloteService } from './suivi-pilote';
 
 // ── DTO ───────────────────────────────────────────────────────
 export class CreateDeploiementDto {
@@ -37,7 +38,7 @@ export class CreateDeploiementDto {
   @IsOptional() @IsString() client_contact?: string;
   @IsOptional() @IsString() client_email?: string;
   @IsOptional() @IsString() client_tel?: string;
-  @IsString() date_deploiement: string;
+  @IsOptional() @IsDateString() date_deploiement?: string;
   @IsOptional() @IsString() statut?: string;
   @IsOptional() modules_actifs?: string[];
   @IsOptional() @IsNumber() nb_utilisateurs?: number;
@@ -53,16 +54,17 @@ export class DeploiementsService {
   constructor(@InjectDataSource() private readonly db: DataSource) {}
 
   async findAll() {
+    // La table historique impose une date. PostgreSQL infinity représente une date inconnue.
     return this.db.query(`
-      SELECT *,
+      SELECT d.*, NULLIF(date_deploiement, 'infinity'::date) AS date_deploiement,
         CASE
           WHEN statut = 'ACTIF' THEN 1
           WHEN statut = 'PILOTE' THEN 2
           WHEN statut = 'SUSPENDU' THEN 3
           ELSE 4
         END as sort_order
-      FROM deploiements_clients
-      ORDER BY sort_order, date_deploiement DESC
+      FROM deploiements_clients d
+      ORDER BY sort_order, NULLIF(date_deploiement, 'infinity'::date) DESC NULLS LAST
     `);
   }
 
@@ -87,13 +89,13 @@ export class DeploiementsService {
         client_nom, client_secteur, client_ville, client_contact,
         client_email, client_tel, date_deploiement, statut,
         modules_actifs, nb_utilisateurs, formule, mrr, nps, notes
-      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
-      RETURNING *
+      ) VALUES ($1,$2,$3,$4,$5,COALESCE($6::date,'infinity'::date),$7,$8,$9,$10,$11,$12,$13,$14)
+      RETURNING *, NULLIF(date_deploiement, 'infinity'::date) AS date_deploiement
     `, [
       dto.client_nom, dto.client_secteur, dto.client_ville, dto.client_contact,
-      dto.client_email, dto.client_tel, dto.date_deploiement, dto.statut || 'PILOTE',
-      dto.modules_actifs || [], dto.nb_utilisateurs || 1,
-      dto.formule || 'STARTER', dto.mrr || 0, dto.nps, dto.notes,
+      dto.client_email, dto.client_tel, dto.date_deploiement || null, dto.statut || 'PILOTE',
+      dto.modules_actifs || [], dto.nb_utilisateurs ?? null,
+      dto.formule || null, dto.mrr ?? null, dto.nps, dto.notes,
     ]);
     return res[0];
   }
@@ -112,7 +114,7 @@ export class DeploiementsService {
 
   async findOne(id: string) {
     const res = await this.db.query(
-      `SELECT * FROM deploiements_clients WHERE id=$1`, [id]
+      `SELECT d.*, NULLIF(date_deploiement, 'infinity'::date) AS date_deploiement FROM deploiements_clients d WHERE id=$1`, [id]
     );
     return res[0];
   }
@@ -215,8 +217,8 @@ export class DeploiementsController {
 // ── Module ────────────────────────────────────────────────────
 @Module({
   imports: [TypeOrmModule.forFeature([])],
-  controllers: [DeploiementsController],
-  providers: [DeploiementsService],
+  controllers: [DeploiementsController, SuiviPiloteController],
+  providers: [DeploiementsService, SuiviPiloteService],
   exports: [DeploiementsService],
 })
 export class DeploiementsModule {}

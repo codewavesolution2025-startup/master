@@ -11,10 +11,12 @@ import { SitesModule } from './referentiels/sites/sites.module';
 import { ArticlesModule } from './referentiels/articles/articles.module';
 import { FournisseursModule } from './referentiels/fournisseurs/fournisseurs.module';
 import { ClientsModule, PostesChargeModule } from './referentiels/clients-postes.module';
+import { RessourcesModule } from './referentiels/ressources/ressources.module';
 // Sprint 2 — M2 Stocks
 import { LotsModule } from './stock/lots/lots.module';
 import { MouvementsModule } from './stock/mouvements/mouvements.module';
 import { InventairesModule } from './stock/inventaires/inventaires.module';
+import { MagasinsModule } from './stock/magasins/magasins.module';
 // Sprint 3 — M3 Achats
 import { DemandesAchatModule } from './achats/demandes/demandes-achat.module';
 import { CommandesAchatModule } from './achats/commandes/commandes-achat.module';
@@ -23,17 +25,28 @@ import { ReceptionsModule } from './achats/receptions/receptions.module';
 import { NomenclaturesModule } from './production/nomenclatures/nomenclatures.module';
 import { GammesModule } from './production/gammes/gammes.module';
 import { OrdresFabricationModule } from './production/ordres-fabrication/of.module';
+import { OfOperationsModule } from './production/of-operations/of-operations.module';
+import { MrpModule } from './production/mrp/mrp.module';
+import { ArretsModule } from './production/arrets/arrets.module';
+import { IotModule } from './production/iot/iot.module';
 // Sprint 5 — M5 Qualité
 import { QualiteModule } from './qualite/plans-controle/qualite.module';
+import { DeriveQualiteModule } from './qualite/derive-qualite.module';
 import { NonConformitesModule } from './qualite/non-conformites/non-conformites.module';
 // Sprint 6 — M6 Expéditions
 import { ExpeditionsModule } from './expeditions/expeditions.module';
+import { VentesModule } from './ventes/ventes.module';
 // Sprint 7 — M8 Reporting
 import { AiModule } from './ai/ai.module';
+import { RobotiqueVirtuelleModule } from './robotique/robotique-virtuelle.module';
+import { OrdonnancementModule } from './ordonnancement/ordonnancement.module';
+import { ReplanificationModule } from './ordonnancement/replanification.module';
 import { ReportingModule } from './reporting/reporting.module';
 import { DashboardModule } from './dashboard/dashboard.module';
+import { CopiloteModule } from './copilote/copilote.module';
 import { RhModule } from './rh/rh.module';
 import { DeploiementsModule } from './admin/deploiements.module';
+import { EntitiesModule } from './database/entities.module';
 
 
 @Module({
@@ -76,6 +89,9 @@ import { DeploiementsModule } from './admin/deploiements.module';
       }),
     }),
 
+    // ── Toutes les entités (requis par autoLoadEntities) ───────────────────
+    EntitiesModule,
+
     // ── Modules Sprint 1 ───────────────────────────────────────────────────
     AuthModule,
     UtilisateursModule,
@@ -85,10 +101,12 @@ import { DeploiementsModule } from './admin/deploiements.module';
     FournisseursModule,
     ClientsModule,
     PostesChargeModule,
+    RessourcesModule,
     // Sprint 2 — M2 Stocks
     LotsModule,
     MouvementsModule,
     InventairesModule,
+    MagasinsModule,
     // Sprint 3 — M3 Achats
     DemandesAchatModule,
     CommandesAchatModule,
@@ -97,15 +115,25 @@ import { DeploiementsModule } from './admin/deploiements.module';
     NomenclaturesModule,
     GammesModule,
     OrdresFabricationModule,
+    OfOperationsModule,
+    MrpModule,
+    ArretsModule,
+    IotModule,
     // Sprint 5 — M5 Qualité
     QualiteModule,
+    DeriveQualiteModule,
     NonConformitesModule,
     // Sprint 6 — M6 Expéditions
     ExpeditionsModule,
+    VentesModule,
     // Sprint 7 — M8 Reporting
     ReportingModule,
     AiModule,
+    RobotiqueVirtuelleModule,
+    OrdonnancementModule,
+    ReplanificationModule,
     DashboardModule,
+    CopiloteModule,
     RhModule,
     DeploiementsModule,
   ],

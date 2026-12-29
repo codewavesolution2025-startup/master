@@ -1,3 +1,4 @@
+import { IdPgPipe } from '../common/validators/is-uuid';
 import {
   Controller, Get, Post, Put, Param, Body,
   UseGuards, Query, ParseUUIDPipe,
@@ -5,7 +6,7 @@ import {
 import { ApiTags, ApiBearerAuth, ApiOperation, ApiQuery } from '@nestjs/swagger';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { IsString, IsOptional, IsNumber, IsBoolean, IsEmail, Min, IsEnum } from 'class-validator';
+import { IsString, IsOptional, IsNumber, IsBoolean, IsEmail, Min, Max, IsEnum } from 'class-validator';
 import { ApiProperty } from '@nestjs/swagger';
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
@@ -56,6 +57,22 @@ export class CreateClientDto {
   @ApiProperty({ required: false, default: 30 })
   @IsOptional() @IsNumber() @Min(0)
   delaiPaiement?: number;
+
+  @ApiProperty({ required: false })
+  @IsOptional() @IsString()
+  codePostal?: string;
+
+  @ApiProperty({ required: false, description: 'N° de TVA intracommunautaire' })
+  @IsOptional() @IsString()
+  tvaIntracom?: string;
+
+  @ApiProperty({ required: false, description: 'Remise commerciale par défaut (%)' })
+  @IsOptional() @IsNumber() @Min(0) @Max(100)
+  remisePct?: number;
+
+  @ApiProperty({ required: false, description: 'Export / autoliquidation : TVA à 0' })
+  @IsOptional() @IsBoolean()
+  exonereTva?: boolean;
 }
 
 @Injectable()
@@ -123,14 +140,14 @@ export class ClientsController {
   }
 
   @Post()
-  @Roles(UserRole.ADMIN, UserRole.LOGISTICIEN, UserRole.RESP_ACHATS)
+  @Roles(UserRole.ADMIN, UserRole.LOGISTICIEN, UserRole.RESP_ACHATS, UserRole.COMMERCIAL)
   @ApiOperation({ summary: 'Créer un client' })
   create(@Body() dto: CreateClientDto) {
     return this.service.create(dto);
   }
 
   @Put(':id')
-  @Roles(UserRole.ADMIN, UserRole.LOGISTICIEN, UserRole.RESP_ACHATS)
+  @Roles(UserRole.ADMIN, UserRole.LOGISTICIEN, UserRole.RESP_ACHATS, UserRole.COMMERCIAL)
   @ApiOperation({ summary: 'Modifier un client' })
   update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: CreateClientDto) {
     return this.service.update(id, dto);
@@ -177,6 +194,14 @@ export class CreatePosteChargeDto {
   @ApiProperty({ required: false, default: 85 })
   @IsOptional() @IsNumber() @Min(0)
   tauxRendement?: number;
+
+  @ApiProperty({ required: false, default: 0, description: 'Plasturgie : minutes pour changer de couleur (vers plus foncé)' })
+  @IsOptional() @IsNumber() @Min(0)
+  tempsChangementTeinteMin?: number;
+
+  @ApiProperty({ required: false, default: 0, description: 'Plasturgie : kg de matière purgée par changement de couleur' })
+  @IsOptional() @IsNumber() @Min(0)
+  purgeKg?: number;
 }
 
 @Injectable()
@@ -238,7 +263,7 @@ export class PostesChargeController {
 
   @Get(':id')
   @ApiOperation({ summary: 'Détail d\'un poste de charge' })
-  findOne(@Param('id', ParseUUIDPipe) id: string) {
+  findOne(@Param('id', IdPgPipe) id: string) {
     return this.service.findOne(id);
   }
 
@@ -252,14 +277,14 @@ export class PostesChargeController {
   @Put(':id')
   @Roles(UserRole.ADMIN, UserRole.RESP_PROD)
   @ApiOperation({ summary: 'Modifier un poste de charge' })
-  update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: CreatePosteChargeDto) {
+  update(@Param('id', IdPgPipe) id: string, @Body() dto: CreatePosteChargeDto) {
     return this.service.update(id, dto);
   }
 
   @Put(':id/desactiver')
   @Roles(UserRole.ADMIN, UserRole.RESP_PROD)
   @ApiOperation({ summary: 'Désactiver un poste de charge' })
-  desactiver(@Param('id', ParseUUIDPipe) id: string) {
+  desactiver(@Param('id', IdPgPipe) id: string) {
     return this.service.desactiver(id);
   }
 }

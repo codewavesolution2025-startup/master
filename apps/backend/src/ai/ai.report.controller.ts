@@ -1,8 +1,10 @@
-import { Controller, Get, Query, UseGuards, Res } from '@nestjs/common';
+﻿import { Controller, ForbiddenException, Get, Query, UseGuards, Res } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import { Response } from 'express';
+import { CurrentUser, JwtUser } from '../auth/decorators/auth.decorators';
+import { UserRole } from '../database/entities/enums';
 
 @Controller('ai/report')
 export class AiReportController {
@@ -10,8 +12,10 @@ export class AiReportController {
 
   @UseGuards(AuthGuard('jwt'))
   @Get('excel')
-  async generateExcel(@Query('type') type: string, @Res() res: Response) {
+  async generateExcel(@Query('type') type: string, @Res() res: Response, @CurrentUser() user: JwtUser) {
     try {
+      if (!user.siteId && user.role !== UserRole.ADMIN) throw new ForbiddenException('Aucun site autorisé pour ce compte');
+      const siteId = user.siteId;
       const XLSX = await import('xlsx');
       const workbook = XLSX.utils.book_new();
       const date = new Date().toLocaleDateString('fr-FR');
@@ -29,8 +33,8 @@ export class AiReportController {
             WHEN stock_disponible <= stock_mini * 1.5 THEN 'ALERTE'
             ELSE 'OK'
           END as statut
-        FROM mv_stock_actuel ORDER BY stock_disponible
-      `);
+        FROM mv_stock_actuel WHERE ($1::uuid IS NULL OR site_id = $1) ORDER BY stock_disponible
+      `, [siteId]);
       XLSX.utils.book_append_sheet(workbook, XLSX.utils.json_to_sheet(stock), 'Stock actuel');
 
       const ofs = await this.db.query(`
@@ -38,16 +42,17 @@ export class AiReportController {
           of2.statut, of2.quantite_prevue, of2.quantite_produite, of2.quantite_rebut,
           of2.date_debut_prevue::text as date_debut, of2.date_fin_prevue::text as date_fin
         FROM ordres_fabrication of2 JOIN articles a ON a.id = of2.article_id
-        ORDER BY of2.statut
-      `);
+        WHERE of2.site_id = $1 ORDER BY of2.statut
+      `, [siteId]);
       XLSX.utils.book_append_sheet(workbook, XLSX.utils.json_to_sheet(ofs), 'Ordres fabrication');
 
       const ncs = await this.db.query(`
         SELECT nc.reference, nc.severite, nc.statut, nc.type_detection,
           a.reference as article, nc.description, nc.action_corrective
         FROM non_conformites nc LEFT JOIN articles a ON a.id = nc.article_id
+        WHERE nc.of_id IN (SELECT id FROM ordres_fabrication WHERE site_id = $1)
         ORDER BY nc.severite
-      `);
+      `, [siteId]);
       XLSX.utils.book_append_sheet(workbook, XLSX.utils.json_to_sheet(ncs), 'Non-conformites');
 
       const fours = await this.db.query(`
@@ -61,16 +66,18 @@ export class AiReportController {
           ca.statut, ca.montant_ht, ca.montant_ttc,
           ca.date_livraison_prev::text as date_livraison
         FROM commandes_achat ca JOIN fournisseurs f ON f.id = ca.fournisseur_id
+        WHERE ($1::uuid IS NULL OR ca.site_livraison_id = $1)
         ORDER BY ca.created_at DESC
-      `);
+      `, [siteId]);
       XLSX.utils.book_append_sheet(workbook, XLSX.utils.json_to_sheet(cas), 'Commandes achat');
 
       const das = await this.db.query(`
         SELECT da.reference, a.reference as article, a.designation,
           da.quantite, da.statut, da.origine, da.justification
         FROM demandes_achat da JOIN articles a ON a.id = da.article_id
+        WHERE ($1::uuid IS NULL OR da.site_id = $1)
         ORDER BY da.created_at DESC
-      `);
+      `, [siteId]);
       XLSX.utils.book_append_sheet(workbook, XLSX.utils.json_to_sheet(das), 'Demandes achat');
 
       const buf = XLSX.write(workbook, { type: 'buffer', bookType: 'xlsx' });
@@ -88,8 +95,10 @@ export class AiReportController {
 
   @UseGuards(AuthGuard('jwt'))
   @Get('word')
-  async generateWord(@Query('type') type: string, @Res() res: Response) {
+  async generateWord(@Query('type') type: string, @Res() res: Response, @CurrentUser() user: JwtUser) {
     try {
+      if (!user.siteId && user.role !== UserRole.ADMIN) throw new ForbiddenException('Aucun site autorisé pour ce compte');
+      const siteId = user.siteId;
       const dateHeure = new Date().toLocaleString('fr-FR');
 
       const kpis = await this.db.query(`
@@ -97,8 +106,8 @@ export class AiReportController {
           ROUND(COALESCE(SUM(valeur_stock),0)::numeric,2) as valeur_stock,
           COUNT(*) FILTER (WHERE stock_disponible <= 0) as ruptures,
           COUNT(*) FILTER (WHERE stock_disponible > 0 AND stock_disponible <= stock_mini) as critiques
-        FROM mv_stock_actuel
-      `);
+        FROM mv_stock_actuel WHERE ($1::uuid IS NULL OR site_id = $1)
+      `, [siteId]);
       const k = kpis[0] || { valeur_stock: 0, ruptures: 0, critiques: 0 };
 
       const ofs = await this.db.query(`
@@ -107,16 +116,16 @@ export class AiReportController {
           COUNT(*) FILTER (WHERE statut='CLOS') as clos,
           COALESCE(SUM(quantite_rebut),0) as total_rebut,
           COALESCE(SUM(quantite_produite),0) as total_produit
-        FROM ordres_fabrication
-      `);
+        FROM ordres_fabrication WHERE ($1::uuid IS NULL OR site_id = $1)
+      `, [siteId]);
       const o = ofs[0] || { en_cours: 0, clos: 0, total_rebut: 0, total_produit: 0 };
 
       const ncs = await this.db.query(`
         SELECT
           COUNT(*) FILTER (WHERE statut NOT IN ('CLOTUREE')) as ouvertes,
           COUNT(*) FILTER (WHERE severite='CRITIQUE' AND statut NOT IN ('CLOTUREE')) as critiques_nc
-        FROM non_conformites
-      `);
+        FROM non_conformites nc WHERE ($1::uuid IS NULL OR nc.of_id IN (SELECT id FROM ordres_fabrication WHERE site_id = $1))
+      `, [siteId]);
       const n = ncs[0] || { ouvertes: 0, critiques_nc: 0 };
 
       const stockDetails = await this.db.query(`
@@ -129,14 +138,16 @@ export class AiReportController {
             WHEN stock_disponible <= stock_mini * 1.5 THEN 'ALERTE'
             ELSE 'OK'
           END as statut_alerte
-        FROM mv_stock_actuel ORDER BY stock_disponible LIMIT 20
-      `);
+        FROM mv_stock_actuel WHERE ($1::uuid IS NULL OR site_id = $1) ORDER BY stock_disponible LIMIT 20
+      `, [siteId]);
 
       const ncDetails = await this.db.query(`
         SELECT nc.reference, nc.severite, nc.statut, a.reference as article, nc.description
         FROM non_conformites nc LEFT JOIN articles a ON a.id = nc.article_id
-        WHERE nc.statut NOT IN ('CLOTUREE') ORDER BY nc.severite LIMIT 10
-      `);
+        WHERE nc.statut NOT IN ('CLOTUREE')
+          AND ($1::uuid IS NULL OR nc.of_id IN (SELECT id FROM ordres_fabrication WHERE site_id = $1))
+        ORDER BY nc.severite LIMIT 10
+      `, [siteId]);
 
       const totalProduit = parseFloat(o.total_produit) || 0;
       const totalRebut = parseFloat(o.total_rebut) || 0;

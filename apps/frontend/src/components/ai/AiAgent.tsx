@@ -1,6 +1,10 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
 import { useLocation } from 'react-router-dom';
 import api from '../../services/api';
+import { useAuth } from '../../store/auth.context';
+import { useSites } from '../../hooks/useReferentiels';
+import { useApercuNomenclature } from '../../hooks/useMrp';
+import CopiloteERP from './CopiloteERP';
 
 interface Message {
   role: 'user' | 'assistant';
@@ -24,6 +28,35 @@ interface ContextData {
   icon: string;
 }
 
+const estUuid = (value: unknown): value is string => typeof value === 'string'
+  && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
+
+function ApercuOf({ data, onReady }: { data: any; onReady: () => void }) {
+  const { data: apercu, isLoading, isError } = useApercuNomenclature(data.nomenclatureVersionId, Number(data.quantite), data.siteId);
+  useEffect(() => { if (apercu) onReady(); }, [apercu]);
+  const nombre = (v: number) => new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 }).format(v);
+  return (
+    <div style={{ margin: '8px 0', padding: '10px', borderRadius: '7px', background: 'rgba(11,22,34,0.8)', color: '#DDEBF5', fontSize: '0.75rem' }}>
+      <div><b>Article :</b> {data.articleReference} — {data.designation || '—'}</div>
+      <div><b>Quantité :</b> {nombre(Number(data.quantite))} {data.unite || 'unité(s)'}</div>
+      <div><b>Site :</b> {data.siteCode || '—'}{data.siteNom ? ` — ${data.siteNom}` : ''}</div>
+      {isLoading && <div style={{ marginTop: 6, color: '#8FB4CC' }}>Calcul de la nomenclature et des besoins…</div>}
+      {isError && <div style={{ marginTop: 6, color: '#FCA5A5' }}>Impossible de charger le détail de la nomenclature. La confirmation reste désactivée.</div>}
+      {apercu && <>
+        <div style={{ marginTop: 6 }}><b>Nomenclature :</b> {apercu.libelle || `Version ${apercu.version}`} · {apercu.composants?.length || 0} composant(s)</div>
+        <div style={{ marginTop: 5, fontWeight: 600 }}>Besoins prévus</div>
+        {apercu.composants?.length ? apercu.composants.map((c: any) => (
+          <div key={c.ligneId} style={{ display: 'flex', justifyContent: 'space-between', gap: 8, padding: '3px 0', borderBottom: '1px solid rgba(79,195,247,0.08)' }}>
+            <span>{c.reference} — {c.designation}</span>
+            <span>{nombre(Number(c.quantite))} {c.unite} · {c.disponible ? 'disponible' : 'stock insuffisant'}</span>
+          </div>
+        )) : <div style={{ color: '#8FB4CC' }}>Aucun composant actif dans cette nomenclature.</div>}
+        <div style={{ marginTop: 6 }}><b>Faisabilité :</b> {apercu.faisable ? 'composants disponibles' : 'composants manquants'} · <b>Coût estimé :</b> {nombre(Number(apercu.coutTotal || 0))}</div>
+      </>}
+    </div>
+  );
+}
+
 // ── Contexte par module ───────────────────────────────────────
 const getContext = (path: string): ContextData => {
   if (path.includes('/stock'))
@@ -41,8 +74,8 @@ const getContext = (path: string): ContextData => {
   if (path.includes('/production'))
     return {
       module: 'production', label: 'Production', icon: '🏭',
-      systemPrompt: `Tu es un expert en planification de production. Tu peux créer des ordres de fabrication et analyser les performances.`,
-      quickActions: ['OF en cours et avancement', 'TRS par poste de charge', 'Créer un OF pour PF-VANNE-001', 'Composants manquants pour les OF'],
+      systemPrompt: `Tu es un assistant de Smart Manufacturing. Tu analyses la production et les signaux des machines connectées à l’ERP. Pour tout constat sur les machines, consulte les données de supervision disponibles ; ne déduis pas une cause de panne sans preuve.`,
+      quickActions: ['Analyse la maintenance', 'Analyse les tendances de production', 'État des machines connectées', 'Alarmes et arrêts machine', 'Cadence et rebuts de la dernière heure', 'OF en cours sur les machines'],
     };
   if (path.includes('/qualite'))
     return {
@@ -50,10 +83,10 @@ const getContext = (path: string): ContextData => {
       systemPrompt: `Tu es un expert qualité ISO 9001. Tu analyses les non-conformités, proposes des actions correctives et suis les plans de contrôle.`,
       quickActions: ['NC ouvertes par sévérité', 'NC les plus anciennes', 'Taux de rebut par article', 'Plans de contrôle actifs'],
     };
-  if (path.includes('/expeditions'))
+  if (path.includes('/expeditions') || path.includes('/ventes'))
     return {
-      module: 'expeditions', label: 'Expéditions', icon: '🚚',
-      systemPrompt: `Tu es un expert logistique. Tu analyses les commandes clients, les expéditions et le taux de service.`,
+      module: 'expeditions', label: 'Ventes', icon: '🚚',
+      systemPrompt: `Tu es un expert commercial et logistique. Tu analyses les devis, les commandes clients, les expéditions, la facturation et le taux de service.`,
       quickActions: ['Commandes à expédier', 'Retards potentiels', 'Taux de service clients', 'BL en attente'],
     };
   if (path.includes('/reporting'))
@@ -73,17 +106,17 @@ const getContext = (path: string): ContextData => {
 const MEMORY_KEY = 'sc_ai_memory';
 const MAX_MEMORY = 2000; // chars
 
-function loadMemory(): string {
-  try { return localStorage.getItem(MEMORY_KEY) || ''; } catch { return ''; }
+function loadMemory(key: string): string {
+  try { return localStorage.getItem(key) || ''; } catch { return ''; }
 }
 
-function saveMemory(messages: Message[]) {
+function saveMemory(messages: Message[], key: string) {
   try {
     const summary = messages
       .slice(-6) // garder les 6 derniers échanges
       .map(m => `[${m.role === 'user' ? 'Utilisateur' : 'Agent'}]: ${m.content.substring(0, 200)}`)
       .join('\n');
-    localStorage.setItem(MEMORY_KEY, summary.substring(0, MAX_MEMORY));
+    localStorage.setItem(key, summary.substring(0, MAX_MEMORY));
   } catch {}
 }
 
@@ -109,12 +142,12 @@ async function callAgent(
     const { data } = await api.post(
       '/ai/chat',
       { messages, system: systemPrompt, module, memory },
-      { timeout: 90000 },
+      { timeout: 180000 },
     );
     return data;
   } catch (e: any) {
     if (e.code === 'ECONNABORTED') {
-      throw new Error('Le serveur met trop de temps à répondre (peut-être en train de se réveiller après une veille) — réessayez dans quelques secondes.');
+      throw new Error('L’IA met trop de temps à répondre — réessayez dans quelques instants.');
     }
     throw new Error(`Erreur serveur : ${e.response?.status || e.message}`);
   }
@@ -129,18 +162,31 @@ async function fetchAlertes(): Promise<Alerte[]> {
 
 // ── Composant ─────────────────────────────────────────────────
 export default function AiAgent() {
+  const { user } = useAuth();
+  const { data: sites = [] } = useSites();
+  const memoryKey = `${MEMORY_KEY}:${user?.id || 'anonymous'}`;
   const location = useLocation();
   const ctx = getContext(location.pathname);
   const [open, setOpen] = useState(false);
-  const [tab, setTab] = useState<'chat' | 'alertes'>('chat');
+  const [tab, setTab] = useState<'copilote' | 'chat' | 'alertes'>('copilote');
   const [messages, setMessages] = useState<Message[]>([]);
   const [alertes, setAlertes] = useState<Alerte[]>([]);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [pulse, setPulse] = useState(false);
   const [nbAlertes, setNbAlertes] = useState(0);
-  const memory = useRef(loadMemory());
+  const [confirmingActions, setConfirmingActions] = useState<Set<string>>(new Set());
+  const [confirmedActions, setConfirmedActions] = useState<Set<string>>(new Set());
+  const [selectedSites, setSelectedSites] = useState<Record<string, string>>({});
+  const [previewedOfActions, setPreviewedOfActions] = useState<Set<string>>(new Set());
+  const [readyOfPreviews, setReadyOfPreviews] = useState<Set<string>>(new Set());
+  const memory = useRef('');
   const messagesEndRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    memory.current = loadMemory(memoryKey);
+    setMessages([]);
+  }, [memoryKey]);
 
   // Charger alertes toutes les 2 minutes
   useEffect(() => {
@@ -175,8 +221,8 @@ export default function AiAgent() {
       const assistantMsg: Message = { role: 'assistant', content, timestamp: new Date(), actions };
       setMessages(prev => {
         const updated = [...prev, assistantMsg];
-        saveMemory(updated);
-        memory.current = loadMemory();
+        saveMemory(updated, memoryKey);
+        memory.current = loadMemory(memoryKey);
         return updated;
       });
     } catch (e: any) {
@@ -184,18 +230,50 @@ export default function AiAgent() {
     } finally {
       setLoading(false);
     }
-  }, [input, loading, messages, ctx]);
+  }, [input, loading, messages, ctx, memoryKey]);
 
   const clearMemory = () => {
-    localStorage.removeItem(MEMORY_KEY);
+    localStorage.removeItem(memoryKey);
     memory.current = '';
     setMessages([]);
+  };
+
+  const confirmAction = async (action: any, actionKey: string) => {
+    setConfirmingActions(prev => new Set(prev).add(actionKey));
+    try {
+      const path = action.type === 'CONFIRM_DA' ? '/ai/actions/demande-achat' : '/ai/actions/ordre-fabrication';
+      const candidatSite = action.data.siteId || selectedSites[actionKey] || user?.siteId;
+      const siteId = estUuid(candidatSite) ? candidatSite : undefined;
+      if (action.type === 'CONFIRM_OF' && !siteId) {
+        setMessages(prev => [...prev, { role: 'assistant', content: 'Choisissez un site avant de confirmer l’OF.', timestamp: new Date() }]);
+        return;
+      }
+      const payload = action.type === 'CONFIRM_OF'
+        ? { articleReference: action.data.articleReference, quantite: action.data.quantite, dateDebut: action.data.dateDebut, dateFin: action.data.dateFin, ...(siteId ? { siteId } : {}) }
+        : { articleReference: action.data.articleReference, quantite: action.data.quantite, justification: action.data.justification, origine: action.data.origine, ...(siteId ? { siteId } : {}) };
+      const { data } = await api.post(path, payload);
+      setConfirmedActions(prev => new Set(prev).add(actionKey));
+      setMessages(prev => [...prev, {
+        role: 'assistant',
+        content: action.type === 'CONFIRM_DA'
+          ? `Demande d’achat créée : ${data.reference}`
+          : `Ordre de fabrication créé : ${data.reference}`,
+        timestamp: new Date(),
+      }]);
+    } catch (e: any) {
+      setMessages(prev => [...prev, {
+        role: 'assistant', content: `Action non créée : ${e.response?.data?.message || e.message}`,
+        timestamp: new Date(),
+      }]);
+    } finally {
+      setConfirmingActions(prev => { const next = new Set(prev); next.delete(actionKey); return next; });
+    }
   };
 
   return (
     <>
       {/* ── Bouton flottant ── */}
-      <button onClick={() => setOpen(o => !o)} style={{
+      <button aria-label={open ? 'Fermer le copilote' : 'Ouvrir le copilote ERP'} onClick={() => setOpen(o => !o)} style={{
         position: 'fixed', bottom: '24px', right: '24px',
         width: '56px', height: '56px', borderRadius: '50%',
         background: open ? '#0F4C81' : 'linear-gradient(135deg,#0F4C81,#1976D2)',
@@ -239,8 +317,8 @@ export default function AiAgent() {
                 borderRadius: '8px', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '1rem',
               }}>{ctx.icon}</div>
               <div style={{ flex: 1 }}>
-                <div style={{ color: '#E8F4FD', fontWeight: 700, fontSize: '0.875rem' }}>Agent IA — {ctx.label}</div>
-                <div style={{ color: '#4FC3F7', fontSize: '0.68rem' }}>Claude · SQL dynamique · Mémoire active</div>
+                <div style={{ color: '#E8F4FD', fontWeight: 700, fontSize: '0.875rem' }}>Copilote ERP — {ctx.label}</div>
+                <div style={{ color: '#4FC3F7', fontSize: '0.68rem' }}>Analyses et assistance</div>
               </div>
               <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
                 {memory.current && (
@@ -256,7 +334,7 @@ export default function AiAgent() {
 
             {/* Tabs */}
             <div style={{ display: 'flex', gap: '4px' }}>
-              {['chat', 'alertes'].map(t => (
+              {['copilote', 'chat', 'alertes'].map(t => (
                 <button key={t} onClick={() => setTab(t as any)} style={{
                   padding: '5px 14px', borderRadius: '6px', border: 'none',
                   background: tab === t ? 'rgba(79,195,247,0.15)' : 'transparent',
@@ -264,11 +342,13 @@ export default function AiAgent() {
                   cursor: 'pointer', fontSize: '0.78rem', fontWeight: 600, fontFamily: 'inherit',
                   position: 'relative',
                 }}>
-                  {t === 'chat' ? '💬 Chat' : `🔔 Alertes ${nbAlertes > 0 ? `(${nbAlertes})` : ''}`}
+                  {t === 'copilote' ? 'Copilote ERP' : t === 'chat' ? 'Chat' : `Alertes ${nbAlertes > 0 ? `(${nbAlertes})` : ''}`}
                 </button>
               ))}
             </div>
           </div>
+
+          {tab === 'copilote' && <CopiloteERP fermer={() => setOpen(false)} />}
 
           {/* Tab Alertes */}
           {tab === 'alertes' && (
@@ -352,13 +432,50 @@ export default function AiAgent() {
                         marginLeft: '32px', marginTop: '6px',
                         background: 'rgba(74,222,128,0.08)', border: '1px solid rgba(74,222,128,0.2)',
                         borderRadius: '8px', padding: '8px 12px', fontSize: '0.78rem', color: '#4ADE80',
-                        display: 'flex', alignItems: 'center', justifyContent: 'space-between',
                       }}>
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
                         <span>
+                          {action.type === 'CONFIRM_DA' && `Proposition de demande d’achat : ${action.data.quantite} × ${action.data.articleReference}`}
+                          {action.type === 'CONFIRM_OF' && `Proposition d’ordre de fabrication : ${action.data.quantite} × ${action.data.articleReference}`}
                           {action.type === 'DA_CREATED' && `✅ Demande d'achat créée : ${action.data.reference}`}
                           {action.type === 'OF_CREATED' && `✅ Ordre de fabrication créé : ${action.data.reference}`}
                           {action.type === 'REPORT_GENERATED' && `✅ Rapport ${action.data.format.toUpperCase()} généré`}
                         </span>
+                        {action.type === 'CONFIRM_OF' && <button
+                          onClick={() => setPreviewedOfActions(prev => new Set(prev).add(`${i}-${j}`))}
+                          style={{ background: 'rgba(79,195,247,0.12)', color: '#B9E6FB', border: '1px solid rgba(79,195,247,0.3)', borderRadius: '6px', padding: '4px 9px', cursor: 'pointer', whiteSpace: 'nowrap' }}
+                        >{previewedOfActions.has(`${i}-${j}`) ? 'Aperçu consulté' : 'Voir l’aperçu'}</button>}
+                        {action.type === 'CONFIRM_OF' && !estUuid(action.data.siteId) && !estUuid(user?.siteId) && (
+                          <select
+                            aria-label="Site de l’ordre de fabrication"
+                            value={selectedSites[`${i}-${j}`] || ''}
+                            onChange={e => {
+                              const key = `${i}-${j}`;
+                              setSelectedSites(prev => ({ ...prev, [key]: e.target.value }));
+                              setReadyOfPreviews(prev => { const next = new Set(prev); next.delete(key); return next; });
+                            }}
+                            style={{ background: '#0B1622', color: '#DDEBF5', border: '1px solid #28465A', borderRadius: '6px', padding: '4px 8px' }}
+                          >
+                            <option value="">Choisir le site</option>
+                            {(sites || [])
+                              .filter((site: any) => site.actif && (user?.role === 'ADMIN' || site.id === user?.siteId))
+                              .map((site: any) => <option key={site.id} value={site.id}>{site.code} — {site.nom}</option>)}
+                          </select>
+                        )}
+                        {(action.type === 'CONFIRM_DA' || action.type === 'CONFIRM_OF') && (
+                          <button
+                            disabled={confirmingActions.has(`${i}-${j}`) || confirmedActions.has(`${i}-${j}`) || (action.type === 'CONFIRM_OF' && (!readyOfPreviews.has(`${i}-${j}`) || !action.data.nomenclatureVersionId || !(estUuid(action.data.siteId) || estUuid(selectedSites[`${i}-${j}`]) || estUuid(user?.siteId))))}
+                            onClick={() => confirmAction(action, `${i}-${j}`)}
+                            style={{ background: '#0F4C81', color: '#fff', border: 0, borderRadius: '6px', padding: '4px 10px', cursor: 'pointer', opacity: action.type === 'CONFIRM_OF' && !readyOfPreviews.has(`${i}-${j}`) ? 0.5 : 1 }}
+                          >
+                            {confirmedActions.has(`${i}-${j}`) ? 'Confirmée' : confirmingActions.has(`${i}-${j}`) ? 'Création…' : 'Confirmer'}
+                          </button>
+                        )}
+                        </div>
+                        {action.type === 'CONFIRM_OF' && previewedOfActions.has(`${i}-${j}`) && <ApercuOf data={{
+                          ...action.data,
+                          siteId: estUuid(action.data.siteId) ? action.data.siteId : estUuid(selectedSites[`${i}-${j}`]) ? selectedSites[`${i}-${j}`] : user?.siteId,
+                        }} onReady={() => setReadyOfPreviews(prev => new Set(prev).add(`${i}-${j}`))} />}
                         {action.type === 'REPORT_GENERATED' && (
                           <a
                             href={action.data.downloadUrl}

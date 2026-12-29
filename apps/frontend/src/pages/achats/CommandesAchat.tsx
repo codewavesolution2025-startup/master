@@ -64,7 +64,7 @@ function StatutStepper({ statut }: { statut: string }) {
 // Detail CA avec lignes
 function CommandeDetail({ id, onClose }: { id: string; onClose: () => void }) {
   const { data: ca } = useCommandeAchat(id);
-  const { data: articlesData } = useArticles({ limit: 100 });
+  const { data: articlesData } = useArticles({ limit: 200, achetable: 'true' });
   const addLigne = useAddLigneCA(id);
   const valider = useValiderCA();
   const envoyer = useEnvoyerCA();

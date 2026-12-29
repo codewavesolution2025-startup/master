@@ -3,6 +3,7 @@ import {
   CreateDateColumn, UpdateDateColumn,
   OneToMany, ManyToOne, JoinColumn, Index,
 } from 'typeorm';
+import { Magasin } from './magasin.entity';
 
 @Entity('sites')
 export class Site {
@@ -61,6 +62,14 @@ export class Emplacement {
 
   @Column({ type: 'decimal', precision: 10, scale: 3, nullable: true })
   capacite: number;
+
+  // Magasin ou sous-magasin de rattachement
+  @Column({ type: 'uuid', name: 'magasin_id', nullable: true })
+  magasinId: string | null;
+
+  @ManyToOne(() => Magasin, (m) => m.emplacements, { nullable: true, onDelete: 'SET NULL' })
+  @JoinColumn({ name: 'magasin_id' })
+  magasin: Magasin;
 
   @Column({ default: true })
   actif: boolean;

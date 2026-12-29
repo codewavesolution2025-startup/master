@@ -1,0 +1,26 @@
+D:\supply-chain\node_modules\ts-node\src\index.ts:859
+    return new TSError(diagnosticText, diagnosticCodes, diagnostics);
+           ^
+TSError: ⨯ Unable to compile TypeScript:
+src/production/iot/iot-ingestion.service.ts(94,13): error TS2322: Type '"SIMULATEUR" | "HTTP" | "MQTT" | "OPC_UA" | "MODBUS_TCP"' is not assignable to type '(() => string) | _QueryDeepPartialEntity<unknown>[] | readonly _QueryDeepPartialEntity<unknown>[] | _QueryDeepPartialEntity<any> | undefined'.
+  Type '"SIMULATEUR"' is not assignable to type '(() => string) | _QueryDeepPartialEntity<unknown>[] | readonly _QueryDeepPartialEntity<unknown>[] | _QueryDeepPartialEntity<any> | undefined'.
+
+    at createTSError (D:\supply-chain\node_modules\ts-node\src\index.ts:859:12)
+    at reportTSError (D:\supply-chain\node_modules\ts-node\src\index.ts:863:19)
+    at getOutput (D:\supply-chain\node_modules\ts-node\src\index.ts:1077:36)
+    at Object.compile (D:\supply-chain\node_modules\ts-node\src\index.ts:1433:41)
+    at Module.m._compile (D:\supply-chain\node_modules\ts-node\src\index.ts:1617:30)
+    at node:internal/modules/cjs/loader:1961:10
+    at Object.require.extensions.<computed> [as .ts] (D:\supply-chain\node_modules\ts-node\src\index.ts:1621:12)
+    at Module.load (node:internal/modules/cjs/loader:1553:32)
+    at Module._load (node:internal/modules/cjs/loader:1355:12)
+    at wrapModuleLoad (node:internal/modules/cjs/loader:255:19) {
+  diagnosticCodes: [ 2322 ]
+}
+npm error Lifecycle script `dev` failed with error:
+npm error code 1
+npm error path D:\supply-chain\apps\backend
+npm error workspace @supply-chain/backend@1.0.0
+npm error location D:\supply-chain\apps\backend
+npm error command failed
+npm error command C:\WINDOWS\system32\cmd.exe /d /s /c ts-node -r tsconfig-paths/register src/main.ts

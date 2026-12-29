@@ -32,5 +32,6 @@ export class AuthResponseDto {
     nom: string;
     prenom: string;
     role: string;
+    siteId: string | null;
   };
 }

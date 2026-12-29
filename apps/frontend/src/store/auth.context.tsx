@@ -7,6 +7,7 @@ export interface AuthUser {
   nom: string;
   prenom: string;
   role: string;
+  siteId?: string | null;
 }
 
 interface AuthContextType {
@@ -74,6 +75,7 @@ export const ROLE_LABELS: Record<string, string> = {
   OPERATEUR: 'Opérateur',
   QUALITE: 'Qualité',
   LOGISTICIEN: 'Logisticien',
+  COMMERCIAL: 'Commercial',
   LECTURE: 'Lecture seule',
 };
 
@@ -86,9 +88,10 @@ export const canAccess = (role: string, module: string): boolean => {
     stock:       ['GEST_STOCK', 'RESP_PROD', 'RESP_ACHATS'],
     production:  ['RESP_PROD', 'OPERATEUR'],
     qualite:     ['QUALITE', 'RESP_PROD'],
-    expeditions: ['LOGISTICIEN', 'RESP_ACHATS'],
-    reporting:   ['RESP_ACHATS', 'RESP_PROD', 'LOGISTICIEN'],
-    referentiels:['RESP_ACHATS', 'RESP_PROD', 'GEST_STOCK'],
+    expeditions: ['LOGISTICIEN', 'RESP_ACHATS', 'COMMERCIAL'],
+    ventes:      ['COMMERCIAL', 'LOGISTICIEN', 'RESP_ACHATS'],
+    reporting:   ['RESP_ACHATS', 'RESP_PROD', 'LOGISTICIEN', 'COMMERCIAL'],
+    referentiels:['RESP_ACHATS', 'RESP_PROD', 'GEST_STOCK', 'COMMERCIAL'],
   };
 
   return permissions[module]?.includes(role) ?? false;

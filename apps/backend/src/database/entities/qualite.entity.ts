@@ -7,7 +7,10 @@ import { Article } from './article.entity';
 import { Fournisseur } from './fournisseur.entity';
 import { Lot } from './stock.entity';
 import { Reception } from './achat.entity';
-import { OrdreFabrication } from './production.entity';
+import { OrdreFabrication, OperationGamme } from './production.entity';
+import { OfOperation } from './suivi-production.entity';
+
+export type TypeControle = 'RECEPTION' | 'EN_COURS' | 'FINAL';
 import { NiveauControle, StatutNC, DecisionNC } from './enums';
 
 @Entity('plans_controle')
@@ -37,6 +40,17 @@ export class PlanControle {
 
   @Column({ name: 'taille_echantillon', type: 'int', default: 5 })
   tailleEchantillon: number;
+
+  @Column({ type: 'varchar', name: 'type_controle', length: 15, default: 'RECEPTION' })
+  typeControle: TypeControle;
+
+  // MCD : ENCADRER — opération de gamme contrôlée (contrôle en cours de fabrication)
+  @Column({ type: 'uuid', name: 'operation_gamme_id', nullable: true })
+  operationGammeId: string;
+
+  @ManyToOne(() => OperationGamme, { nullable: true, onDelete: 'SET NULL' })
+  @JoinColumn({ name: 'operation_gamme_id' })
+  operationGamme: OperationGamme;
 
   @Column({ default: true })
   actif: boolean;
@@ -84,19 +98,38 @@ export class ControleReception {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
-  @Column({ name: 'reception_id' })
+  // Obligatoire uniquement pour type_controle = RECEPTION (contrainte ck_controle_origine)
+  @Column({ type: 'uuid', name: 'reception_id', nullable: true })
   receptionId: string;
 
-  @ManyToOne(() => Reception)
+  @ManyToOne(() => Reception, { nullable: true })
   @JoinColumn({ name: 'reception_id' })
   reception: Reception;
 
-  @Column({ name: 'lot_id' })
+  @Column({ type: 'uuid', name: 'lot_id', nullable: true })
   lotId: string;
 
-  @ManyToOne(() => Lot)
+  @ManyToOne(() => Lot, { nullable: true })
   @JoinColumn({ name: 'lot_id' })
   lot: Lot;
+
+  @Column({ type: 'varchar', name: 'type_controle', length: 15, default: 'RECEPTION' })
+  typeControle: TypeControle;
+
+  // MCD : INSPECTER — obligatoire pour EN_COURS et FINAL
+  @Column({ name: 'of_id', nullable: true })
+  ofId: string;
+
+  @ManyToOne(() => OrdreFabrication, { nullable: true })
+  @JoinColumn({ name: 'of_id' })
+  of: OrdreFabrication;
+
+  @Column({ type: 'uuid', name: 'of_operation_id', nullable: true })
+  ofOperationId: string;
+
+  @ManyToOne(() => OfOperation, { nullable: true, onDelete: 'SET NULL' })
+  @JoinColumn({ name: 'of_operation_id' })
+  ofOperation: OfOperation;
 
   @Column({ name: 'plan_id' })
   planId: string;

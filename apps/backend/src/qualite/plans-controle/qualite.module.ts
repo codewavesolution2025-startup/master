@@ -6,8 +6,7 @@ import { ApiTags, ApiBearerAuth, ApiOperation, ApiQuery } from '@nestjs/swagger'
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import {
-  IsUUID, IsNumber, IsOptional, IsString,
-  IsEnum, Min, IsBoolean,
+  IsNumber, IsOptional, IsString, IsEnum, Min, IsBoolean,
 } from 'class-validator';
 import { ApiProperty } from '@nestjs/swagger';
 import { Module } from '@nestjs/common';
@@ -24,14 +23,15 @@ import { JwtAuthGuard, RolesGuard } from '../../auth/guards/auth.guard';
 import { Roles, CurrentUser, JwtUser } from '../../auth/decorators/auth.decorators';
 import { UserRole } from '../../database/entities/enums';
 
+import { IsUuid } from '../../common/validators/is-uuid';
 // ── DTOs ─────────────────────────────────────────────────────────────────────
 export class CreatePlanControleDto {
   @ApiProperty()
-  @IsUUID()
+  @IsUuid()
   articleId: string;
 
   @ApiProperty({ required: false, description: 'null = s\'applique à tous les fournisseurs' })
-  @IsOptional() @IsUUID()
+  @IsOptional() @IsUuid()
   fournisseurId?: string;
 
   @ApiProperty({ enum: NiveauControle, default: NiveauControle.NORMAL })
@@ -79,21 +79,21 @@ export class CreateCritereDto {
 
 export class CreateControleReceptionDto {
   @ApiProperty()
-  @IsUUID()
+  @IsUuid()
   receptionId: string;
 
   @ApiProperty()
-  @IsUUID()
+  @IsUuid()
   lotId: string;
 
   @ApiProperty()
-  @IsUUID()
+  @IsUuid()
   planId: string;
 }
 
 export class CreateMesureDto {
   @ApiProperty()
-  @IsUUID()
+  @IsUuid()
   critereId: string;
 
   @ApiProperty({ required: false })

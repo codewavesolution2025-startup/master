@@ -7,8 +7,11 @@ import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { Injectable, NotFoundException } from '@nestjs/common';
-import { IsString, IsOptional, IsNumber, IsDateString, IsEnum, IsBoolean, Min } from 'class-validator';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { Roles } from '../auth/decorators/auth.decorators';
+import { UserRole } from '../database/entities/enums';
+import { OrganisationController, OrganisationService } from './organisation';
+import { IsString, IsOptional, IsNumber, IsDateString, IsEnum, IsBoolean, IsInt, Min, Max } from 'class-validator';
 
 
 // ── DTOs ─────────────────────────────────────────────────────
@@ -54,14 +57,20 @@ export class CreateCongeDto {
 
 export class CreateFichePaieDto {
   @IsString() employe_id: string;
-  @IsNumber() periode_mois: number;
-  @IsNumber() periode_annee: number;
+  @IsInt() @Min(1) @Max(12) periode_mois: number;
+  @IsInt() @Min(1900) @Max(9999) periode_annee: number;
   @IsOptional() @IsNumber() nb_heures_travaillees?: number;
   @IsOptional() @IsNumber() nb_heures_sup?: number;
   @IsOptional() @IsNumber() nb_jours_conge?: number;
-  @IsOptional() @IsNumber() primes?: number;
+  @IsOptional() @IsNumber() @Min(0) primes?: number;
   @IsOptional() @IsNumber() retenues?: number;
 }
+
+const COLONNES_EMPLOYE_MODIFIABLES = [
+  'matricule', 'nom', 'prenom', 'email', 'telephone', 'date_naissance', 'date_embauche', 'date_sortie',
+  'poste', 'service', 'site_id', 'statut', 'type_contrat', 'taux_horaire', 'nb_heures_semaine',
+  'cout_charges_pct', 'nb_conges_annuels', 'nb_rtt_annuels', 'photo_url', 'notes', 'equipe_id', 'atelier_id',
+];
 
 // ── Service ───────────────────────────────────────────────────
 
@@ -86,10 +95,12 @@ export class RhService {
       `),
       this.db.query(`
         SELECT
-          ROUND(SUM(cout_total_mo)::numeric,2) as cout_mo_mois,
-          ROUND(SUM(salaire_brut)::numeric,2) as masse_salariale,
-          ROUND(SUM(charges_patronales)::numeric,2) as charges_totales,
-          ROUND(AVG(cout_total_mo)::numeric,2) as cout_mo_moyen
+          ROUND(SUM(cout_total_mo) FILTER (WHERE statut='VALIDEE')::numeric,2) as cout_mo_mois,
+          ROUND(SUM(salaire_brut) FILTER (WHERE statut='VALIDEE')::numeric,2) as masse_salariale,
+          ROUND(SUM(charges_patronales) FILTER (WHERE statut='VALIDEE')::numeric,2) as charges_totales,
+          ROUND(AVG(cout_total_mo) FILTER (WHERE statut='VALIDEE')::numeric,2) as cout_mo_moyen,
+          COUNT(*) FILTER (WHERE statut='VALIDEE') as fiches_validees,
+          COUNT(*) FILTER (WHERE statut='BROUILLON') as fiches_brouillon
         FROM fiches_paie
         WHERE periode_mois = EXTRACT(MONTH FROM NOW())
           AND periode_annee = EXTRACT(YEAR FROM NOW())
@@ -104,8 +115,8 @@ export class RhService {
       `),
       this.db.query(`
         SELECT
-          COUNT(*) as total,
-          COUNT(*) FILTER (WHERE f.statut='PLANIFIEE') as planifiees,
+          COUNT(DISTINCT f.id) as total,
+          COUNT(DISTINCT f.id) FILTER (WHERE f.statut='PLANIFIEE') as planifiees,
           ROUND(SUM(ef.cout_reel)::numeric,2) as cout_total
         FROM formations f
         LEFT JOIN employe_formations ef ON ef.formation_id = f.id
@@ -132,36 +143,52 @@ export class RhService {
   // Coût MO par OF
   async getCoutMoParOf() {
     return this.db.query(`
-      SELECT
-        of2.reference as of_ref,
-        a.reference as article,
-        of2.quantite_prevue,
-        of2.quantite_produite,
-        COALESCE(SUM(dp.temps_production) / 60.0, 0) as heures_prod,
-        ROUND(
-          COALESCE(SUM(dp.temps_production) / 60.0, 0) *
-          COALESCE(AVG(e.taux_horaire * (1 + e.cout_charges_pct/100)), 0)
-        ::numeric, 2) as cout_mo_estime
-      FROM ordres_fabrication of2
-      JOIN articles a ON a.id = of2.article_id
-      LEFT JOIN declarations_production dp ON dp.of_id = of2.id
-      LEFT JOIN utilisateurs u ON u.id = dp.operateur_id
-      LEFT JOIN employes e ON e.email = u.email AND e.statut='ACTIF'
-      GROUP BY of2.id, of2.reference, a.reference, of2.quantite_prevue, of2.quantite_produite
-      ORDER BY of2.created_at DESC
-      LIMIT 10
-    `).catch(() => []);
+      WITH derniers AS (
+        SELECT f.* FROM ordres_fabrication f
+        ORDER BY EXISTS(SELECT 1 FROM declarations_production d WHERE d.of_id=f.id) DESC, f.created_at DESC
+        LIMIT 10
+      ),
+      lignes AS (
+        SELECT d.of_id, d.temps_production, e.taux_horaire, e.cout_charges_pct
+        FROM declarations_production d JOIN derniers f ON f.id=d.of_id
+        LEFT JOIN LATERAL (
+          SELECT min(x.taux_horaire) AS taux_horaire, min(x.cout_charges_pct) AS cout_charges_pct
+          FROM employes x WHERE x.id=d.operateur_id OR x.utilisateur_id=d.operateur_id
+          HAVING count(*)=1
+        ) e ON true
+      )
+      SELECT f.reference AS of_ref, a.reference AS article, f.quantite_prevue, f.quantite_produite,
+        ROUND(COALESCE(SUM(l.temps_production),0)/60.0, 2) AS heures_prod,
+        COUNT(l.of_id) FILTER (WHERE l.temps_production > 0 AND
+          (l.taux_horaire IS NULL OR l.taux_horaire <= 0 OR l.cout_charges_pct IS NULL OR l.cout_charges_pct < 0)) AS declarations_sans_taux,
+        COUNT(l.of_id) AS declarations,
+        CASE WHEN COUNT(l.of_id) > 0 AND SUM(l.temps_production) > 0 AND
+          COUNT(l.of_id) FILTER (WHERE l.temps_production IS NULL OR l.temps_production < 0 OR
+            (l.temps_production > 0 AND (l.taux_horaire IS NULL OR l.taux_horaire <= 0 OR l.cout_charges_pct IS NULL OR l.cout_charges_pct < 0)))=0
+          THEN ROUND(SUM(l.temps_production/60.0 * l.taux_horaire * (1+l.cout_charges_pct/100.0))::numeric,2)
+          ELSE NULL END AS cout_mo_estime
+      FROM derniers f JOIN articles a ON a.id=f.article_id LEFT JOIN lignes l ON l.of_id=f.id
+      GROUP BY f.id, f.reference, a.reference, f.quantite_prevue, f.quantite_produite, f.created_at
+      ORDER BY f.created_at DESC
+    `);
   }
 
   // Employés
   async findAllEmployes(filters: any) {
     const { service, statut, site_id, search } = filters;
     let sql = `
-      SELECT e.*, s.nom as site_nom,
+      SELECT e.*, s.nom as site_nom, q.code as equipe_code, q.couleur as equipe_couleur,
+        (SELECT string_agg(COALESCE(m.code, pc.code, mg.code, at.code), ', ')
+           FROM affectations a
+           LEFT JOIN machines m ON m.id = a.machine_id LEFT JOIN postes_charge pc ON pc.id = a.poste_charge_id
+           LEFT JOIN magasins mg ON mg.id = a.magasin_id LEFT JOIN ateliers at ON at.id = a.atelier_id
+          WHERE a.employe_id = e.id AND a.date_debut <= CURRENT_DATE AND (a.date_fin IS NULL OR a.date_fin >= CURRENT_DATE)) as affecte_a,
+        (SELECT COUNT(*) FROM habilitations h WHERE h.employe_id = e.id AND (h.date_expiration IS NULL OR h.date_expiration >= CURRENT_DATE)) as nb_habilitations,
         (SELECT COUNT(*) FROM employe_competences ec WHERE ec.employe_id = e.id) as nb_competences,
         (SELECT COUNT(*) FROM conges c WHERE c.employe_id = e.id AND c.statut='EN_ATTENTE') as conges_en_attente
       FROM employes e
       LEFT JOIN sites s ON s.id = e.site_id
+      LEFT JOIN equipes q ON q.id = e.equipe_id
       WHERE 1=1
     `;
     const params: any[] = [];
@@ -209,12 +236,13 @@ export class RhService {
     `, [dto.matricule, dto.nom, dto.prenom, dto.email, dto.telephone, dto.date_naissance,
         dto.date_embauche, dto.poste, dto.service, dto.site_id, dto.statut || 'ACTIF',
         dto.type_contrat || 'CDI', dto.taux_horaire, dto.nb_heures_semaine || 35,
-        dto.cout_charges_pct || 45, dto.nb_conges_annuels || 25, dto.nb_rtt_annuels || 10, dto.notes]);
+        dto.cout_charges_pct ?? 45, dto.nb_conges_annuels ?? 25, dto.nb_rtt_annuels ?? 10, dto.notes]);
     return res[0];
   }
 
   async updateEmploye(id: string, dto: any) {
-    const fields = Object.keys(dto).filter(k => dto[k] !== undefined);
+    // Liste blanche : les noms de colonnes ne viennent jamais directement de la requête
+    const fields = Object.keys(dto || {}).filter(k => COLONNES_EMPLOYE_MODIFIABLES.includes(k) && dto[k] !== undefined);
     if (!fields.length) return this.findOneEmploye(id);
     const sets = fields.map((f, i) => `${f} = $${i + 2}`).join(', ');
     const vals = fields.map(f => dto[f]);
@@ -296,7 +324,7 @@ export class RhService {
   async getMatriceCompetences() {
     return this.db.query(`
       SELECT e.matricule, e.nom, e.prenom, e.poste, e.service,
-        json_object_agg(c.code, ec.niveau) as competences
+        COALESCE(jsonb_object_agg(c.code, ec.niveau) FILTER (WHERE c.code IS NOT NULL), '{}'::jsonb) as competences
       FROM employes e
       LEFT JOIN employe_competences ec ON ec.employe_id = e.id
       LEFT JOIN competences c ON c.id = ec.competence_id
@@ -312,7 +340,7 @@ export class RhService {
     let sql = `
       SELECT f.*,
         COUNT(ef.id) as nb_inscrits,
-        ROUND(COALESCE(SUM(ef.cout_reel), f.cout_unitaire * COUNT(ef.id))::numeric,2) as cout_total
+        ROUND(COALESCE(SUM(COALESCE(ef.cout_reel, f.cout_unitaire)) FILTER (WHERE ef.id IS NOT NULL),0)::numeric,2) as cout_total
       FROM formations f
       LEFT JOIN employe_formations ef ON ef.formation_id = f.id
       WHERE 1=1
@@ -346,7 +374,9 @@ export class RhService {
     const e = employe[0];
 
     const presences = await this.db.query(`
-      SELECT SUM(heures_travaillees) as total_h, SUM(heures_sup) as total_sup
+      SELECT SUM(heures_travaillees) as total_h, SUM(heures_sup) as total_sup,
+        COUNT(*) FILTER (WHERE heures_travaillees < 0 OR heures_sup < 0 OR heures_sup > heures_travaillees
+          OR (heures_travaillees IS NULL AND COALESCE(heures_sup,0) > 0)) as incoherentes
       FROM presences
       WHERE employe_id=$1
         AND EXTRACT(MONTH FROM date_presence)=$2
@@ -361,9 +391,14 @@ export class RhService {
     `, [dto.employe_id, dto.periode_mois, dto.periode_annee]);
 
     const p = presences[0];
-    const heures = parseFloat(p.total_h) || (e.nb_heures_semaine * 4.33);
-    const heures_sup = parseFloat(p.total_sup) || 0;
-    const salaire_brut = heures * parseFloat(e.taux_horaire) +
+    const heures = Number(p.total_h), heures_sup = Number(p.total_sup || 0);
+    if (Number(p.incoherentes || 0) > 0 || p.total_h == null || !Number.isFinite(heures) || heures <= 0 || heures_sup < 0 || heures_sup > heures) {
+      throw new BadRequestException('Présences manquantes ou heures supplémentaires incohérentes pour cette période.');
+    }
+    if (!(Number(e.taux_horaire) > 0) || e.cout_charges_pct == null || Number(e.cout_charges_pct) < 0 || Number(dto.primes || 0) < 0) {
+      throw new BadRequestException('Taux, charges ou primes invalides.');
+    }
+    const salaire_brut = (heures - heures_sup) * parseFloat(e.taux_horaire) +
       heures_sup * parseFloat(e.taux_horaire) * 1.25 +
       (parseFloat(dto.primes) || 0);
     const charges = salaire_brut * (parseFloat(e.cout_charges_pct) / 100);
@@ -375,13 +410,16 @@ export class RhService {
         salaire_brut, charges_patronales, primes, retenues, statut)
       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'BROUILLON')
       ON CONFLICT (employe_id, periode_mois, periode_annee)
-      DO UPDATE SET salaire_brut=$7, charges_patronales=$8, primes=$9, retenues=$10
+      DO UPDATE SET nb_heures_travaillees=$4, nb_heures_sup=$5, nb_jours_conge=$6,
+        salaire_brut=$7, charges_patronales=$8, primes=$9, retenues=$10
+      WHERE fiches_paie.statut='BROUILLON'
       RETURNING *
     `, [dto.employe_id, dto.periode_mois, dto.periode_annee,
         heures.toFixed(2), heures_sup.toFixed(2),
         parseFloat(congesPris[0].jours).toFixed(2),
         salaire_brut.toFixed(2), charges.toFixed(2),
         (parseFloat(dto.primes) || 0).toFixed(2), retenues.toFixed(2)]);
+    if (!res.length) throw new ConflictException('Cette fiche est déjà validée et ne peut pas être recalculée.');
     return res[0];
   }
 
@@ -413,6 +451,7 @@ export class RhService {
 
 @Controller('rh')
 @UseGuards(AuthGuard('jwt'))
+@Roles(UserRole.ADMIN, UserRole.DIRECTEUR)
 export class RhController {
   constructor(private readonly svc: RhService) {}
 
@@ -476,8 +515,8 @@ export class RhController {
 // ── Module ────────────────────────────────────────────────────
 @Module({
   imports: [TypeOrmModule.forFeature([])],
-  controllers: [RhController],
-  providers: [RhService],
-  exports: [RhService],
+  controllers: [OrganisationController, RhController],
+  providers: [RhService, OrganisationService],
+  exports: [RhService, OrganisationService],
 })
 export class RhModule {}

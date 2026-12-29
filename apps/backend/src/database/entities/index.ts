@@ -6,11 +6,30 @@ export * from './enums';
 
 // ── Référentiels ─────────────────────────────────────────────────────────────
 export { Site, Emplacement }                from './site.entity';
-export { FamilleArticle, Article }          from './article.entity';
+export { FamilleArticle, Article, Couleur } from './article.entity';
 export {
   Fournisseur, FournisseurContact,
   CatalogueFournisseur, PalierPrix, Client,
 }                                           from './fournisseur.entity';
+
+// ── Alignement MCD ───────────────────────────────────────────────────────────
+export { Unite, ConversionUnite }           from './unite.entity';
+export {
+  Atelier, TypeMachine, Machine,
+  CalendrierPoste, Fermeture,
+}                                           from './ressource.entity';
+export {
+  VersionNomenclature, Motif,
+  OfOperation, ArretProduction,
+}                                           from './suivi-production.entity';
+export { PlanMaintenance, InterventionMaintenance } from './maintenance.entity';
+export { Magasin, TYPES_MAGASIN }             from './magasin.entity';
+export type { TypeMagasin }                 from './magasin.entity';
+export { ConnexionMachine, EvenementMachine, PROTOCOLES_MACHINE, ETATS_AUTOMATE } from './connexion-machine.entity';
+export type { ProtocoleMachine, EtatAutomate, TypeEvenementMachine } from './connexion-machine.entity';
+export { NomenclatureSousProduit, OfComposant, OfSousProduit } from './fabrication.entity';
+export { ParametresSociete, TarifClient, Devis, LigneDevis, Facture, LigneFacture, Reglement, STATUTS_DEVIS, STATUTS_FACTURE, MODES_REGLEMENT } from './vente.entity';
+export type { StatutDevis, StatutFacture, TypeFacture, ModeReglement } from './vente.entity';
 
 // ── Stocks ───────────────────────────────────────────────────────────────────
 export { Lot, MouvementStock }              from './stock.entity';
@@ -47,7 +66,7 @@ export { Utilisateur, AuditLog, Notification } from './expedition.entity';
 export const ALL_ENTITIES = [
   // Référentiels
   'Site', 'Emplacement',
-  'FamilleArticle', 'Article',
+  'FamilleArticle', 'Article', 'Couleur',
   'Fournisseur', 'FournisseurContact', 'CatalogueFournisseur', 'PalierPrix', 'Client',
   // Stocks
   'Lot', 'MouvementStock',
@@ -62,4 +81,13 @@ export const ALL_ENTITIES = [
   'CommandeClient', 'LigneCommandeClient', 'BonLivraison', 'LigneBl',
   // Système
   'Utilisateur', 'AuditLog', 'Notification',
-]; // 36 entities ✓
+  // Alignement MCD
+  'Unite', 'ConversionUnite',
+  'Atelier', 'TypeMachine', 'Machine', 'CalendrierPoste', 'Fermeture',
+  'VersionNomenclature', 'Motif', 'OfOperation', 'ArretProduction',
+  'PlanMaintenance', 'InterventionMaintenance',
+  'Magasin',
+  'ConnexionMachine', 'EvenementMachine',
+  'ParametresSociete', 'TarifClient', 'Devis', 'LigneDevis', 'Facture', 'LigneFacture', 'Reglement',
+  'NomenclatureSousProduit', 'OfComposant', 'OfSousProduit',
+]; // 62 entities ✓

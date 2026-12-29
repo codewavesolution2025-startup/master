@@ -5,7 +5,9 @@ import {
 import { ApiTags, ApiBearerAuth, ApiOperation } from '@nestjs/swagger';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, DataSource } from 'typeorm';
-import { IsUUID, IsNumber, IsOptional, IsString, Min } from 'class-validator';
+import {
+  IsNumber, IsOptional, IsString, Min,
+} from 'class-validator';
 import { ApiProperty } from '@nestjs/swagger';
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
@@ -16,10 +18,11 @@ import { JwtAuthGuard, RolesGuard } from '../../auth/guards/auth.guard';
 import { Roles, CurrentUser, JwtUser } from '../../auth/decorators/auth.decorators';
 import { UserRole } from '../../database/entities/enums';
 
+import { IsUuid } from '../../common/validators/is-uuid';
 // ── DTOs ─────────────────────────────────────────────────────────────────────
 export class CreateInventaireDto {
   @ApiProperty()
-  @IsUUID()
+  @IsUuid()
   siteId: string;
 
   @ApiProperty({ required: false })
@@ -29,7 +32,7 @@ export class CreateInventaireDto {
 
 export class CreateLigneInventaireDto {
   @ApiProperty()
-  @IsUUID()
+  @IsUuid()
   articleId: string;
 
   @ApiProperty()
@@ -37,7 +40,7 @@ export class CreateLigneInventaireDto {
   qteConstatee: number;
 
   @ApiProperty({ required: false })
-  @IsOptional() @IsUUID()
+  @IsOptional() @IsUuid()
   emplacementId?: string;
 }
 

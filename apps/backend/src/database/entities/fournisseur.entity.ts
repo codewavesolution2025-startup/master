@@ -224,6 +224,20 @@ export class Client {
   @Column({ name: 'delai_paiement', type: 'int', default: 30 })
   delaiPaiement: number;
 
+  @Column({ name: 'code_postal', type: 'varchar', length: 10, nullable: true })
+  codePostal: string;
+
+  @Column({ name: 'tva_intracom', type: 'varchar', length: 20, nullable: true })
+  tvaIntracom: string;
+
+  /** Remise commerciale appliquée par défaut aux lignes de vente */
+  @Column({ name: 'remise_pct', type: 'decimal', precision: 5, scale: 2, default: 0 })
+  remisePct: number;
+
+  /** Export / autoliquidation : TVA à 0 sur les documents de vente */
+  @Column({ name: 'exonere_tva', default: false })
+  exonereTva: boolean;
+
   @Column({ default: true })
   actif: boolean;
 

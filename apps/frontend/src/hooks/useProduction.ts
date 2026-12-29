@@ -171,3 +171,47 @@ export const useCloturerOF = () => {
     },
   });
 };
+
+// ── Suivi des OF par opération ────────────────────────────────────────────────
+export const useOperationsOf = (ofId: string) =>
+  useQuery({
+    queryKey: ['ordres-fabrication', ofId, 'operations'],
+    queryFn: () => api.get(`/ordres-fabrication/${ofId}/operations`).then(r => r.data),
+    enabled: !!ofId,
+  });
+
+export const useGenererOperations = (ofId: string) => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.post(`/ordres-fabrication/${ofId}/operations/generer`).then(r => r.data),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['ordres-fabrication', ofId] }),
+  });
+};
+
+export const useActionOperation = (ofId: string) => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ opId, action }: { opId: string; action: 'demarrer' | 'suspendre' | 'reprendre' }) =>
+      api.put(`/of-operations/${opId}/${action}`).then(r => r.data),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['ordres-fabrication', ofId] }),
+  });
+};
+
+export const useTerminerOperation = (ofId: string) => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ opId, data }: { opId: string; data: any }) =>
+      api.put(`/of-operations/${opId}/terminer`, data).then(r => r.data),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['ordres-fabrication'] });
+      qc.invalidateQueries({ queryKey: ['ordres-fabrication', ofId, 'declarations'] });
+    },
+  });
+};
+
+export const useMotifs = (categorie?: 'ARRET' | 'REBUT') =>
+  useQuery({
+    queryKey: ['motifs', categorie],
+    queryFn: () => api.get(`/motifs${categorie ? `?categorie=${categorie}` : ''}`).then(r => r.data),
+    staleTime: 5 * 60 * 1000,
+  });

@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import {
-  useKpisDirecteur, useTrs, useEcartsConsommation, useClassementFournisseurs,
+  useKpisDirecteur, useEcartsConsommation, useClassementFournisseurs,
 } from '../../hooks/useQualiteExpeditions';
+import { useTrsReel } from '../../hooks/useArrets';
 import { KpiCard, Table, Badge, Select } from '../../components/ui';
 
 // ── Dashboard Directeur ───────────────────────────────────────────────────────
@@ -75,7 +76,7 @@ export function DashboardDirecteurPage() {
           { label: 'Commandes achat', path: '/achats/commandes', icon: '📋' },
           { label: 'Ordres de fab.', path: '/production/ordres', icon: '🏭' },
           { label: 'Non-conformités', path: '/qualite/nc', icon: '⚠️' },
-          { label: 'Expéditions', path: '/expeditions/bl', icon: '🚚' },
+          { label: 'Ventes', path: '/ventes/tableau', icon: '🚚' },
           { label: 'TRS Postes', path: '/reporting/trs', icon: '📊' },
         ].map(link => (
           <a key={link.path} href={link.path} style={{
@@ -98,14 +99,30 @@ export function DashboardDirecteurPage() {
 // ── TRS Postes ────────────────────────────────────────────────────────────────
 export function TrsPage() {
   const [periode, setPeriode] = useState(30);
-  const { data: trs, isLoading } = useTrs(periode);
+  const { data, isLoading } = useTrsReel(periode);
+  const g = data?.global;
+  const couleur = (v: number, cible = 85) => (v >= cible ? '#4ADE80' : v >= cible - 15 ? '#FCD34D' : '#FCA5A5');
+  const variant = (v: number) => (v >= 85 ? 'success' : v >= 70 ? 'warning' : 'danger');
+  const fmtMin = (m: number) => (m >= 60 ? `${Math.floor(m / 60)} h ${String(Math.round(m % 60)).padStart(2, '0')}` : `${Math.round(m)} min`);
+
+  const Jauge = ({ v, cible }: { v: number; cible?: number }) => (
+    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+      <div style={{ width: '70px', height: '8px', background: 'rgba(255,255,255,0.06)', borderRadius: '4px', overflow: 'hidden' }}>
+        <div style={{ width: `${Math.min(100, v)}%`, height: '100%', background: couleur(v, cible), borderRadius: '4px' }} />
+      </div>
+      <span style={{ color: couleur(v, cible), fontWeight: 700, fontSize: '0.85rem' }}>{v.toFixed(1)}%</span>
+    </div>
+  );
+
+  const motifs: any[] = data?.motifs || [];
+  const maxMotif = Math.max(1, ...motifs.map(m => m.dureeMin));
 
   return (
     <div className="page">
       <div className="page-header">
         <div>
-          <h1 className="page-title">TRS par poste de charge</h1>
-          <p className="page-subtitle">Taux de rendement synthétique</p>
+          <h1 className="page-title">TRS réel par poste de charge</h1>
+          <p className="page-subtitle">TRS = disponibilité × performance × qualité</p>
         </div>
         <Select value={String(periode)} onChange={v => setPeriode(Number(v))} options={[
           { value: '7', label: '7 jours' },
@@ -114,34 +131,64 @@ export function TrsPage() {
         ]} />
       </div>
 
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(170px, 1fr))', gap: '12px', marginBottom: '20px' }}>
+        <KpiCard label="TRS global" value={g ? `${g.trs.toFixed(1)}` : '—'} unit="%" variant={g ? variant(g.trs) : 'neutral'} icon="⚙️" />
+        <KpiCard label="Disponibilité" value={g ? `${g.disponibilite.toFixed(1)}` : '—'} unit="%" variant="info" icon="⏱" />
+        <KpiCard label="Performance" value={g ? `${g.performance.toFixed(1)}` : '—'} unit="%" variant="accent" icon="🚀" />
+        <KpiCard label="Qualité" value={g && g.qualite !== null ? `${g.qualite.toFixed(1)}` : '—'} unit="%" variant="success" icon="✅" />
+        <KpiCard label="Temps d'arrêt" value={g ? fmtMin(g.arretMin) : '—'} variant="danger" icon="⛔" />
+      </div>
+
       <Table
         loading={isLoading}
-        data={trs || []}
-        emptyText="Aucune donnée TRS — déclarez des productions sur les OF"
+        data={data?.postes || []}
+        emptyText="Aucun poste actif"
         columns={[
-          { key: 'code', header: 'Code poste', width: '120px',
-            render: (r: any) => <span style={{ fontFamily: 'monospace', color: '#4FC3F7', fontSize: '0.82rem' }}>{r.code}</span> },
-          { key: 'libelle', header: 'Libellé' },
-          { key: 'trs_pct', header: 'TRS réel', width: '120px',
-            render: (r: any) => {
-              const v = Number(r.trs_pct || 0);
-              return (
-                <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                  <div style={{ width: '80px', height: '8px', background: 'rgba(255,255,255,0.06)', borderRadius: '4px', overflow: 'hidden' }}>
-                    <div style={{ width: `${Math.min(100, v)}%`, height: '100%', background: v >= 85 ? '#4ADE80' : v >= 70 ? '#FCD34D' : '#FCA5A5', borderRadius: '4px' }} />
-                  </div>
-                  <span style={{ color: v >= 85 ? '#4ADE80' : v >= 70 ? '#FCD34D' : '#FCA5A5', fontWeight: 700 }}>{v.toFixed(1)}%</span>
-                </div>
-              );
-            }},
-          { key: 'taux_cible', header: 'Cible', width: '80px',
-            render: (r: any) => <span style={{ color: '#3A6278' }}>{Number(r.taux_cible || 85).toFixed(0)}%</span> },
-          { key: 'temps_utile_min', header: 'Temps utile', width: '110px',
-            render: (r: any) => <span style={{ color: '#5A7A90' }}>{Math.round(Number(r.temps_utile_min || 0))}min</span> },
-          { key: 'taux_rebut_pct', header: 'Taux rebut', width: '100px',
-            render: (r: any) => <Badge variant={Number(r.taux_rebut_pct) <= 2 ? 'success' : 'warning'}>{Number(r.taux_rebut_pct || 0).toFixed(1)}%</Badge> },
+          { key: 'code', header: 'Poste', width: '200px',
+            render: (r: any) => (
+              <div>
+                <div style={{ fontFamily: 'monospace', color: '#4FC3F7', fontSize: '0.82rem' }}>{r.code}</div>
+                <div style={{ color: '#3A6278', fontSize: '0.75rem' }}>{r.libelle}</div>
+              </div>
+            )},
+          { key: 'trs', header: 'TRS', width: '150px', render: (r: any) => <Jauge v={r.trs} cible={r.cible} /> },
+          { key: 'cible', header: 'Cible', width: '70px', render: (r: any) => <span style={{ color: '#3A6278' }}>{r.cible.toFixed(0)}%</span> },
+          { key: 'disponibilite', header: 'Dispo.', width: '90px', render: (r: any) => <span style={{ color: '#C4DCF0' }}>{r.disponibilite.toFixed(1)}%</span> },
+          { key: 'performance', header: 'Perf.', width: '90px', render: (r: any) => <span style={{ color: '#C4DCF0' }}>{r.performance.toFixed(1)}%</span> },
+          { key: 'qualite', header: 'Qualité', width: '90px', render: (r: any) => <span style={{ color: '#C4DCF0' }}>{r.qualite === null ? '—' : `${r.qualite.toFixed(1)}%`}</span> },
+          { key: 'temps', header: 'Ouverture / arrêts', width: '160px',
+            render: (r: any) => <span style={{ color: '#5A7A90', fontSize: '0.8rem' }}>
+              {fmtMin(r.ouvertureMin)} / <span style={{ color: r.arretMin ? '#FCA5A5' : '#3A6278' }}>{fmtMin(r.arretMin)}</span>
+              {r.nbArrets ? ` (${r.nbArrets})` : ''}
+            </span> },
+          { key: 'pieces', header: 'Bonnes / rebut', width: '120px',
+            render: (r: any) => <span><span style={{ color: '#4ADE80' }}>{r.bonnes}</span><span style={{ color: '#3A6278' }}> / </span><span style={{ color: r.rebut ? '#FCA5A5' : '#3A6278' }}>{r.rebut}</span></span> },
         ]}
       />
+
+      <div style={{ marginTop: '24px' }}>
+        <h2 style={{ fontSize: '0.95rem', color: '#C4DCF0', margin: '0 0 12px' }}>Arrêts par motif (Pareto)</h2>
+        {motifs.length === 0 ? (
+          <div style={{ color: '#3A6278', fontSize: '0.85rem' }}>Aucun arrêt déclaré sur la période — voir Production › Arrêts machine.</div>
+        ) : (
+          <div style={{ display: 'grid', gap: '8px', maxWidth: '720px' }}>
+            {motifs.map((m: any) => (
+              <div key={m.code} style={{ display: 'grid', gridTemplateColumns: '200px 1fr 110px', alignItems: 'center', gap: '12px' }}>
+                <span style={{ color: '#C4DCF0', fontSize: '0.85rem' }}>{m.libelle}</span>
+                <div style={{ height: '10px', background: 'rgba(255,255,255,0.04)', borderRadius: '5px', overflow: 'hidden' }}>
+                  <div style={{ width: `${(m.dureeMin / maxMotif) * 100}%`, height: '100%', background: '#FCA5A5', borderRadius: '5px' }} />
+                </div>
+                <span style={{ color: '#5A7A90', fontSize: '0.8rem', textAlign: 'right' }}>{fmtMin(m.dureeMin)} · {m.nb}×</span>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <p style={{ color: '#2D4A5E', fontSize: '0.75rem', marginTop: '20px', maxWidth: '760px' }}>
+        Ouverture : calendrier du poste s'il est défini, sinon capacité h/jour × jours ouvrés (lundi-vendredi).
+        Performance : quantités déclarées × temps unitaire de la gamme, rapportées au temps de fonctionnement.
+      </p>
     </div>
   );
 }

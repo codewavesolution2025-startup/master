@@ -62,10 +62,12 @@ export enum StatutCommandeClient {
   PLANIFIEE      = 'PLANIFIEE',
   EN_PREPARATION = 'EN_PREPARATION',
   PREPAREE       = 'PREPAREE',
+  PARTIELLEMENT_EXPEDIEE = 'PARTIELLEMENT_EXPEDIEE',
   EXPEDIEE       = 'EXPEDIEE',
   LIVREE         = 'LIVREE',
   FACTUREE       = 'FACTUREE',
   CLOSE          = 'CLOSE',
+  ANNULEE        = 'ANNULEE',
 }
 
 export enum NiveauControle {
@@ -100,5 +102,6 @@ export enum UserRole {
   OPERATEUR   = 'OPERATEUR',
   QUALITE     = 'QUALITE',
   LOGISTICIEN = 'LOGISTICIEN',
+  COMMERCIAL  = 'COMMERCIAL',
   LECTURE     = 'LECTURE',
 }

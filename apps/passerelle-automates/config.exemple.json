@@ -1,0 +1,47 @@
+{
+  "erpUrl": "http://localhost:3000/api/v1",
+  "periodeMs": 1000,
+  "machines": [
+    {
+      "nom": "M-CTRL-3D-01",
+      "jeton": "COLLER_ICI_LE_JETON_AFFICHE_PAR_L_ERP",
+      "periodeComptageMs": 10000,
+      "source": {
+        "type": "opcua",
+        "endpoint": "opc.tcp://localhost:4840",
+        "noeuds": {
+          "etat": "ns=1;s=Machine.Etat",
+          "alarme": "ns=1;s=Machine.Alarme",
+          "totalBonnes": "ns=1;s=Machine.CompteurBonnes",
+          "totalRebuts": "ns=1;s=Machine.CompteurRebuts",
+          "autres": { "temperature": "ns=1;s=Machine.Temperature" }
+        }
+      },
+      "etats": { "0": "ARRET", "1": "MARCHE", "2": "DEFAUT" },
+      "alarmes": {
+        "101": "E101 Surchauffe broche",
+        "205": "E205 Bourrage alimentation",
+        "310": "E310 Arrêt d'urgence",
+        "412": "E412 Pression hydraulique basse",
+        "530": "E530 Casse outil"
+      }
+    },
+    {
+      "nom": "M-TOUR-CNC-01",
+      "jeton": "COLLER_ICI_LE_JETON_AFFICHE_PAR_L_ERP",
+      "source": {
+        "type": "modbus",
+        "hote": "127.0.0.1",
+        "port": 5020,
+        "unitId": 1,
+        "registres": {
+          "etat": { "adresse": 0 },
+          "alarme": { "adresse": 1 },
+          "totalBonnes": { "adresse": 2, "taille": 2 },
+          "totalRebuts": { "adresse": 4, "taille": 2 },
+          "autres": { "temperature": { "adresse": 6, "echelle": 0.1 } }
+        }
+      }
+    }
+  ]
+}

@@ -1,10 +1,11 @@
 import {
   Entity, PrimaryGeneratedColumn, Column,
   CreateDateColumn, UpdateDateColumn,
-  ManyToOne, OneToMany, JoinColumn, Index,
+  ManyToOne, OneToMany, JoinColumn, Index, Relation,
 } from 'typeorm';
 import { ArticleType, NiveauControle } from './enums';
 import { Site, Emplacement } from './site.entity';
+import { Unite } from './unite.entity';
 
 @Entity('familles_articles')
 export class FamilleArticle {
@@ -20,8 +21,59 @@ export class FamilleArticle {
   @Column({ type: 'enum', enum: ArticleType })
   type: ArticleType;
 
+  // MCD : INCLURE — famille parente (hiérarchie)
+  @Column({ type: 'uuid', name: 'parent_id', nullable: true })
+  parentId: string;
+
+  @ManyToOne(() => FamilleArticle, (f) => f.enfants, { nullable: true, onDelete: 'SET NULL' })
+  @JoinColumn({ name: 'parent_id' })
+  parent: FamilleArticle;
+
+  @OneToMany(() => FamilleArticle, (f) => f.parent)
+  enfants: FamilleArticle[];
+
   @OneToMany(() => Article, (a) => a.famille)
   articles: Article[];
+}
+
+/** Couleur (plasturgie) : teinte, clarté pour l'ordre de passage, mélange-maître et dosage */
+@Entity('couleurs')
+export class Couleur {
+  @PrimaryGeneratedColumn('uuid')
+  id: string;
+
+  @Column({ length: 20, unique: true })
+  code: string;
+
+  @Column({ length: 60 })
+  libelle: string;
+
+  @Column({ name: 'code_ral', type: 'varchar', length: 20, nullable: true })
+  codeRal: string | null;
+
+  @Column({ length: 7, default: '#CCCCCC' })
+  hex: string;
+
+  /** 1 = naturel / très clair … 9 = noir */
+  @Column({ type: 'smallint', default: 5 })
+  clarte: number;
+
+  @Column({ type: 'uuid', name: 'masterbatch_id', nullable: true })
+  masterbatchId: string | null;
+
+  @ManyToOne(() => Article, { nullable: true, onDelete: 'SET NULL' })
+  @JoinColumn({ name: 'masterbatch_id' })
+  masterbatch: Relation<Article>;
+
+  /** Mélange-maître en % de la matière à colorer */
+  @Column({ name: 'dosage_pct', type: 'decimal', precision: 6, scale: 3, default: 0 })
+  dosagePct: number;
+
+  @Column({ default: true })
+  actif: boolean;
+
+  @CreateDateColumn({ name: 'created_at' })
+  createdAt: Date;
 }
 
 @Entity('articles')
@@ -54,6 +106,14 @@ export class Article {
   @Column({ name: 'unite_mesure', length: 10 })
   uniteMesure: string;
 
+  // MCD : EXPRIMER — unité de stock issue du référentiel (unite_mesure conservé pour compatibilité)
+  @Column({ type: 'uuid', name: 'unite_id', nullable: true })
+  uniteId: string;
+
+  @ManyToOne(() => Unite, { nullable: true })
+  @JoinColumn({ name: 'unite_id' })
+  unite: Unite;
+
   // ── Seuils de stock ─────────────────────────────────────────────────────
   @Column({ name: 'stock_mini', type: 'decimal', precision: 12, scale: 3, default: 0 })
   stockMini: number;
@@ -81,8 +141,25 @@ export class Article {
   @Column({ name: 'prix_cession_std', type: 'decimal', precision: 14, scale: 4, default: 0 })
   prixCessionStd: number;
 
+  /** Prix de vente de base HT (tarif catalogue) */
+  @Column({ name: 'prix_vente', type: 'decimal', precision: 14, scale: 4, default: 0 })
+  prixVente: number;
+
   @Column({ length: 3, default: 'EUR' })
   devise: string;
+
+  @Column({ name: 'taux_tva', type: 'decimal', precision: 5, scale: 2, default: 20 })
+  tauxTva: number;
+
+  /** Coût unitaire moyen pondéré */
+  @Column({ type: 'decimal', precision: 14, scale: 4, default: 0 })
+  cump: number;
+
+  @Column({ name: 'code_barre', length: 50, nullable: true })
+  codeBarre: string;
+
+  @Column({ name: 'photo_url', type: 'text', nullable: true })
+  photoUrl: string;
 
   // ── Traçabilité ──────────────────────────────────────────────────────────
   @Column({ name: 'gestion_par_lot', default: false })
@@ -123,6 +200,35 @@ export class Article {
     default: NiveauControle.NORMAL,
   })
   niveauControle: NiveauControle;
+
+  // ── Rôle : vendu, acheté, fabriqué (proposés selon le type) ─────────────
+  /** Peut être vendu (devis, commandes, factures) — par défaut : produits finis */
+  @Column({ nullable: true })
+  vendable: boolean;
+
+  /** Peut être acheté — par défaut : matières, emballages, consommables */
+  @Column({ nullable: true })
+  achetable: boolean;
+
+  /** Fabriqué par un OF — par défaut : produits finis et semi-finis */
+  @Column({ nullable: true })
+  fabrique: boolean;
+
+  // ── Variantes (couleurs) ─────────────────────────────────────────────────
+  /** Modèle dont cet article est une variante (ex. Seau 10 L → Seau 10 L Rouge) */
+  @Column({ type: 'uuid', name: 'modele_id', nullable: true })
+  modeleId: string | null;
+
+  @ManyToOne(() => Article, { nullable: true })
+  @JoinColumn({ name: 'modele_id' })
+  modele: Relation<Article>;
+
+  @Column({ type: 'uuid', name: 'couleur_id', nullable: true })
+  couleurId: string | null;
+
+  @ManyToOne(() => Couleur, { nullable: true })
+  @JoinColumn({ name: 'couleur_id' })
+  couleur: Couleur;
 
   // ── Statut ───────────────────────────────────────────────────────────────
   @Column({ default: true })

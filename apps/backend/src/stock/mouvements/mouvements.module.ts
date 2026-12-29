@@ -6,8 +6,7 @@ import { ApiTags, ApiBearerAuth, ApiOperation, ApiQuery } from '@nestjs/swagger'
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, DataSource } from 'typeorm';
 import {
-  IsUUID, IsEnum, IsNumber, IsOptional,
-  IsString, Min, IsIn,
+  IsEnum, IsNumber, IsOptional, IsString, Min, IsIn,
 } from 'class-validator';
 import { ApiProperty } from '@nestjs/swagger';
 import { Module } from '@nestjs/common';
@@ -20,22 +19,23 @@ import { JwtAuthGuard, RolesGuard } from '../../auth/guards/auth.guard';
 import { Roles, CurrentUser, JwtUser } from '../../auth/decorators/auth.decorators';
 import { UserRole } from '../../database/entities/enums';
 
+import { IsUuid } from '../../common/validators/is-uuid';
 // ── DTOs ─────────────────────────────────────────────────────────────────────
 export class CreateMouvementDto {
   @ApiProperty()
-  @IsUUID()
+  @IsUuid()
   articleId: string;
 
   @ApiProperty({ required: false })
-  @IsOptional() @IsUUID()
+  @IsOptional() @IsUuid()
   lotId?: string;
 
   @ApiProperty()
-  @IsUUID()
+  @IsUuid()
   siteId: string;
 
   @ApiProperty({ required: false })
-  @IsOptional() @IsUUID()
+  @IsOptional() @IsUuid()
   emplacementId?: string;
 
   @ApiProperty({ enum: MouvementType })
@@ -55,7 +55,7 @@ export class CreateMouvementDto {
   origineType?: string;
 
   @ApiProperty({ required: false })
-  @IsOptional() @IsUUID()
+  @IsOptional() @IsUuid()
   origineId?: string;
 
   @ApiProperty({ required: false, default: 0 })

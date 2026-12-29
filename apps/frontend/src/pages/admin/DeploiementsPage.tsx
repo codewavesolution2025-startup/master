@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import api from '../../services/api';
 import { useAuth } from '../../store/auth.context';
+import SuiviPilote from './SuiviPilote';
 
 // ── Types ─────────────────────────────────────────────────────
 interface Deploiement {
@@ -11,12 +12,12 @@ interface Deploiement {
   client_contact: string;
   client_email: string;
   client_tel: string;
-  date_deploiement: string;
+  date_deploiement: string | null;
   statut: 'PILOTE' | 'ACTIF' | 'SUSPENDU' | 'RESILIE';
-  modules_actifs: string[];
-  nb_utilisateurs: number;
-  formule: string;
-  mrr: number;
+  modules_actifs: string[] | null;
+  nb_utilisateurs: number | null;
+  formule: string | null;
+  mrr: number | null;
   nps: number | null;
   derniere_connexion: string | null;
   nb_connexions_mois: number;
@@ -253,21 +254,21 @@ export default function DeploiementsPage() {
                   </div>
                   <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' as const, marginLeft: 8 }}>
                     <Badge label={dep.statut} color={STATUT_COLOR[dep.statut]} />
-                    <Badge label={dep.formule} color={FORMULE_COLOR[dep.formule] || sc.blue} />
+                  {dep.formule && <Badge label={dep.formule} color={FORMULE_COLOR[dep.formule] || sc.blue} />}
                   </div>
                 </div>
 
                 {/* Modules */}
                 <div style={{ display: 'flex', flexWrap: 'wrap' as const, gap: 4, marginBottom: 8 }}>
-                  {dep.modules_actifs.map(m => (
+                  {(dep.modules_actifs || []).map(m => (
                     <span key={m} style={{ fontSize: 9, padding: '2px 6px', borderRadius: 4, background: 'rgba(79,195,247,0.08)', color: sc.blue, fontWeight: 600 }}>{m}</span>
                   ))}
                 </div>
 
                 {/* Métriques */}
                 <div style={{ display: 'flex', gap: 20, fontSize: 11, color: sc.muted2 }}>
-                  <span>📅 Déployé le {new Date(dep.date_deploiement).toLocaleDateString('fr-FR')}</span>
-                  <span>👥 {dep.nb_utilisateurs} utilisateur(s)</span>
+                  <span>📅 {dep.date_deploiement ? `Déployé le ${new Date(dep.date_deploiement).toLocaleDateString('fr-FR')}` : 'Date à renseigner'}</span>
+                  <span>👥 {dep.nb_utilisateurs ?? '—'} utilisateur(s)</span>
                   <span>🔗 {dep.nb_connexions_mois} connexions/mois</span>
                   {dep.derniere_connexion && (
                     <span>⏱ Dernière : {new Date(dep.derniere_connexion).toLocaleDateString('fr-FR')}</span>
@@ -282,7 +283,7 @@ export default function DeploiementsPage() {
               <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 8, flexShrink: 0 }}>
                 {!readOnly && (
                   <div style={{ fontSize: 18, fontWeight: 800, color: sc.purple }}>
-                    {Number(dep.mrr).toLocaleString('fr-FR')} DT
+                    {dep.mrr == null ? '—' : Number(dep.mrr).toLocaleString('fr-FR')} DT
                     <span style={{ fontSize: 10, color: sc.muted, fontWeight: 400 }}>/mois</span>
                   </div>
                 )}
@@ -343,9 +344,9 @@ export default function DeploiementsPage() {
                 ['Contact', selected.client_contact],
                 ['Email', selected.client_email],
                 ['Téléphone', selected.client_tel],
-                ['Date déploiement', new Date(selected.date_deploiement).toLocaleDateString('fr-FR')],
+                ['Date déploiement', selected.date_deploiement ? new Date(selected.date_deploiement).toLocaleDateString('fr-FR') : 'À renseigner'],
                 ['Formule', selected.formule],
-                ...(readOnly ? [] : [['MRR', `${Number(selected.mrr).toLocaleString('fr-FR')} DT/mois`]]),
+                ...(readOnly ? [] : [['MRR', selected.mrr == null ? '—' : `${Number(selected.mrr).toLocaleString('fr-FR')} DT/mois`]]),
                 ['Utilisateurs', String(selected.nb_utilisateurs)],
                 ...(readOnly ? [] : [['NPS', selected.nps ? `${selected.nps}/10` : '—']]),
                 ['Connexions/mois', String(selected.nb_connexions_mois)],
@@ -362,13 +363,14 @@ export default function DeploiementsPage() {
             <div style={{ marginBottom: 14 }}>
               <div style={{ fontSize: 10, color: sc.muted, textTransform: 'uppercase' as const, fontWeight: 600, marginBottom: 8 }}>Modules activés</div>
               <div style={{ display: 'flex', flexWrap: 'wrap' as const, gap: 6 }}>
-                {selected.modules_actifs.map(m => (
+                {(selected.modules_actifs || []).map(m => (
                   <span key={m} style={{ fontSize: 11, padding: '3px 10px', borderRadius: 6, background: 'rgba(79,195,247,0.08)', color: sc.blue, fontWeight: 600 }}>{m}</span>
                 ))}
               </div>
             </div>
 
             {/* Notes — internes, jamais montrées au compte démo */}
+            {['ADMIN', 'DIRECTEUR'].includes(user?.role || '') && <SuiviPilote key={selected.id} id={selected.id} editable={user?.role === 'ADMIN'} />}
             {!readOnly && selected.notes && (
               <div style={{ background: 'rgba(255,255,255,0.02)', borderRadius: 8, padding: 12, marginBottom: 14 }}>
                 <div style={{ fontSize: 10, color: sc.muted, textTransform: 'uppercase' as const, fontWeight: 600, marginBottom: 6 }}>Notes</div>

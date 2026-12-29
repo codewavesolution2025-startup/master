@@ -7,6 +7,10 @@ import { Article } from './article.entity';
 import { Site } from './site.entity';
 import { Lot, MouvementStock } from './stock.entity';
 import { StatutOF } from './enums';
+import { Fournisseur } from './fournisseur.entity';
+import { LigneCommandeClient } from './expedition.entity';
+import { Atelier, Machine, EtatRessource } from './ressource.entity';
+import { VersionNomenclature, OfOperation, Motif } from './suivi-production.entity';
 
 @Entity('postes_charge')
 export class PosteCharge {
@@ -40,6 +44,28 @@ export class PosteCharge {
 
   @Column({ default: true })
   actif: boolean;
+
+  // MCD : REGROUPER — atelier de rattachement
+  @Column({ type: 'uuid', name: 'atelier_id', nullable: true })
+  atelierId: string;
+
+  @ManyToOne(() => Atelier, (a) => a.postes, { nullable: true })
+  @JoinColumn({ name: 'atelier_id' })
+  atelier: Atelier;
+
+  @Column({ type: 'varchar', length: 15, default: 'DISPONIBLE' })
+  etat: EtatRessource;
+
+  /** Plasturgie : temps de changement de couleur (vers plus foncé) */
+  @Column({ name: 'temps_changement_teinte_min', type: 'decimal', precision: 8, scale: 2, default: 0 })
+  tempsChangementTeinteMin: number;
+
+  /** Plasturgie : matière purgée à chaque changement de couleur (vers plus foncé) */
+  @Column({ name: 'purge_kg', type: 'decimal', precision: 10, scale: 3, default: 0 })
+  purgeKg: number;
+
+  @OneToMany(() => Machine, (m) => m.posteCharge)
+  machines: Machine[];
 }
 
 @Entity('gammes')
@@ -124,6 +150,36 @@ export class OperationGamme {
   // Tableau d'entiers (numéros des opérations antérieures)
   @Column({ type: 'int', array: true, nullable: true })
   predecesseurs: number[];
+
+  // MCD : UTILISER — machine facultative
+  @Column({ type: 'uuid', name: 'machine_id', nullable: true })
+  machineId: string;
+
+  @ManyToOne(() => Machine, { nullable: true, onDelete: 'SET NULL' })
+  @JoinColumn({ name: 'machine_id' })
+  machine: Machine;
+
+  // MCD : SOUS_TRAITER
+  @Column({ name: 'sous_traitee', default: false })
+  sousTraitee: boolean;
+
+  @Column({ type: 'uuid', name: 'fournisseur_id', nullable: true })
+  fournisseurId: string;
+
+  @ManyToOne(() => Fournisseur, { nullable: true })
+  @JoinColumn({ name: 'fournisseur_id' })
+  fournisseur: Fournisseur;
+
+  /** Fiche d'instructions affichée à l'opérateur */
+  @Column({ type: 'text', nullable: true })
+  instructions: string | null;
+
+  /** MANUEL = temps saisis ; CALCULE = moyenne des derniers OF réalisés */
+  @Column({ name: 'mode_duree', type: 'varchar', length: 10, default: 'MANUEL' })
+  modeDuree: 'MANUEL' | 'CALCULE';
+
+  @Column({ name: 'nb_of_calcul', type: 'int', default: 10 })
+  nbOfCalcul: number;
 }
 
 @Entity('nomenclatures')
@@ -173,6 +229,10 @@ export class Nomenclature {
   @JoinColumn({ name: 'operation_id' })
   operation: OperationGamme;
 
+  /** Matière à colorer : le mélange-maître de la couleur produite est ajouté à l'OF */
+  @Column({ name: 'a_colorer', default: false })
+  aColorer: boolean;
+
   @Column({ name: 'substitut_id', nullable: true })
   substitutId: string;
 
@@ -188,6 +248,18 @@ export class Nomenclature {
 
   @Column({ default: true })
   actif: boolean;
+
+  // MCD : COMPOSER — ligne rattachée à une version de nomenclature
+  @Column({ type: 'uuid', name: 'version_id', nullable: true })
+  versionId: string;
+
+  @ManyToOne(() => VersionNomenclature, (v) => v.lignes, { nullable: true, onDelete: 'CASCADE' })
+  @JoinColumn({ name: 'version_id' })
+  version: VersionNomenclature;
+
+  /** Ordre d'affichage dans la nomenclature */
+  @Column({ type: 'int', default: 10 })
+  sequence: number;
 }
 
 @Entity('ordres_fabrication')
@@ -260,6 +332,46 @@ export class OrdreFabrication {
   @Column({ name: 'commande_client_id', nullable: true })
   commandeClientId: string;
 
+  // MCD : RÉPONDRE — ligne de commande client à l'origine du besoin
+  @Column({ type: 'uuid', name: 'ligne_commande_client_id', nullable: true })
+  ligneCommandeClientId: string;
+
+  @ManyToOne(() => LigneCommandeClient, { nullable: true, onDelete: 'SET NULL' })
+  @JoinColumn({ name: 'ligne_commande_client_id' })
+  ligneCommandeClient: LigneCommandeClient;
+
+  // MCD : APPLIQUER — version de nomenclature figée au lancement
+  @Column({ type: 'uuid', name: 'nomenclature_version_id', nullable: true })
+  nomenclatureVersionId: string;
+
+  @ManyToOne(() => VersionNomenclature, { nullable: true })
+  @JoinColumn({ name: 'nomenclature_version_id' })
+  nomenclatureVersion: VersionNomenclature;
+
+  /** 1 = urgente … 5 = basse */
+  @Column({ type: 'smallint', default: 3 })
+  priorite: number;
+
+  /** Reliquat : OF d'origine dont celui-ci reprend la quantité restante */
+  @Column({ type: 'uuid', name: 'of_origine_id', nullable: true })
+  ofOrigineId: string | null;
+
+  /** Politique de consommation copiée de la nomenclature */
+  @Column({ type: 'varchar', length: 15, default: 'AVERTISSEMENT' })
+  consommation: string;
+
+  /** Responsable de l'OF (employé) */
+  @Column({ type: 'uuid', name: 'responsable_id', nullable: true })
+  responsableId: string | null;
+
+  /** OF du produit dans lequel ce semi-fini est consommé */
+  @Column({ type: 'uuid', name: 'of_parent_id', nullable: true })
+  ofParentId: string | null;
+
+  /** Rang de passage sur la presse (ordonnancement des couleurs) */
+  @Column({ type: 'int', name: 'ordre_passage', nullable: true })
+  ordrePassage: number | null;
+
   // ── Coûts ────────────────────────────────────────────────────────────────
   @Column({ name: 'cout_mp_theorique', type: 'decimal', precision: 14, scale: 2, default: 0 })
   coutMpTheorique: number;
@@ -293,6 +405,10 @@ export class OrdreFabrication {
 
   @OneToMany(() => ConsommationMp, (c) => c.of)
   consommations: ConsommationMp[];
+
+  // MCD : DÉCOMPOSER — opérations créées par fn_lancer_of
+  @OneToMany(() => OfOperation, (o) => o.of)
+  operations: OfOperation[];
 }
 
 @Entity('declarations_production')
@@ -337,6 +453,30 @@ export class DeclarationProduction {
 
   @Column({ type: 'text', nullable: true })
   commentaire: string;
+
+  // MCD : RENSEIGNER — opération d'OF déclarée
+  @Column({ type: 'uuid', name: 'of_operation_id', nullable: true })
+  ofOperationId: string;
+
+  @ManyToOne(() => OfOperation, { nullable: true, onDelete: 'SET NULL' })
+  @JoinColumn({ name: 'of_operation_id' })
+  ofOperation: OfOperation;
+
+  // MCD : JUSTIFIER — remplace progressivement code_motif_rebut
+  @Column({ type: 'uuid', name: 'motif_rebut_id', nullable: true })
+  motifRebutId: string;
+
+  @ManyToOne(() => Motif, { nullable: true })
+  @JoinColumn({ name: 'motif_rebut_id' })
+  motifRebut: Motif;
+
+  // MCD : GÉNÉRER — lot produit
+  @Column({ type: 'uuid', name: 'lot_produit_id', nullable: true })
+  lotProduitId: string;
+
+  @ManyToOne(() => Lot, { nullable: true })
+  @JoinColumn({ name: 'lot_produit_id' })
+  lotProduit: Lot;
 }
 
 @Entity('consommations_mp')
@@ -381,6 +521,9 @@ export class ConsommationMp {
   @ManyToOne(() => MouvementStock, { nullable: true })
   @JoinColumn({ name: 'mouvement_id' })
   mouvement: MouvementStock;
+
+  @Column({ type: 'uuid', name: 'of_composant_id', nullable: true })
+  ofComposantId: string | null;
 
   @CreateDateColumn({ name: 'created_at' })
   createdAt: Date;

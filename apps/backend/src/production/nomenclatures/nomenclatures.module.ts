@@ -6,8 +6,7 @@ import { ApiTags, ApiBearerAuth, ApiOperation, ApiQuery } from '@nestjs/swagger'
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, DataSource } from 'typeorm';
 import {
-  IsUUID, IsNumber, IsOptional, IsString,
-  IsDateString, IsEnum, Min, IsBoolean,
+  IsNumber, IsOptional, IsString, IsDateString, IsEnum, Min, IsBoolean,
 } from 'class-validator';
 import { ApiProperty } from '@nestjs/swagger';
 import { Module } from '@nestjs/common';
@@ -18,14 +17,15 @@ import { JwtAuthGuard, RolesGuard } from '../../auth/guards/auth.guard';
 import { Roles, CurrentUser, JwtUser } from '../../auth/decorators/auth.decorators';
 import { UserRole } from '../../database/entities/enums';
 
+import { IsUuid } from '../../common/validators/is-uuid';
 // ── DTOs ─────────────────────────────────────────────────────────────────────
 export class CreateNomenclatureDto {
   @ApiProperty({ description: 'Article parent (produit fini ou semi-fini)' })
-  @IsUUID()
+  @IsUuid()
   articleParent: string;
 
   @ApiProperty({ description: 'Composant (matière première ou sous-composant)' })
-  @IsUUID()
+  @IsUuid()
   composantId: string;
 
   @ApiProperty({ example: 2.5 })
@@ -49,11 +49,11 @@ export class CreateNomenclatureDto {
   tauxPertePct?: number;
 
   @ApiProperty({ required: false })
-  @IsOptional() @IsUUID()
+  @IsOptional() @IsUuid()
   operationId?: string;
 
   @ApiProperty({ required: false })
-  @IsOptional() @IsUUID()
+  @IsOptional() @IsUuid()
   substitutId?: string;
 
   @ApiProperty({ required: false })
@@ -91,6 +91,7 @@ export class NomenclaturesService {
           FROM nomenclatures n
           JOIN articles a ON a.id = n.composant_id
           WHERE n.article_parent = $1
+            AND n.version_id = fn_nomenclature_par_defaut($1)
             AND n.actif = true
             AND (n.date_fin IS NULL OR n.date_fin >= CURRENT_DATE)
 
@@ -106,6 +107,7 @@ export class NomenclaturesService {
           JOIN articles a ON a.id = n.composant_id
           JOIN bom ON bom.composant_id = n.article_parent
           WHERE n.actif = true
+            AND n.version_id = fn_nomenclature_par_defaut(n.article_parent)
             AND (n.date_fin IS NULL OR n.date_fin >= CURRENT_DATE)
             AND bom.profondeur < 5
         )
@@ -113,8 +115,10 @@ export class NomenclaturesService {
       `, [articleId]);
     }
 
+    // Nomenclature proposée par défaut (un article peut en avoir plusieurs)
+    const [d] = await this.dataSource.query('SELECT fn_nomenclature_par_defaut($1) AS id', [articleId]);
     return this.repo.find({
-      where: { articleParent: articleId, actif: true },
+      where: { articleParent: articleId, actif: true, ...(d?.id ? { versionId: d.id } : {}) },
       relations: ['composant', 'substitut', 'operation'],
       order: { niveau: 'ASC' },
     });
@@ -182,6 +186,7 @@ export class NomenclaturesService {
       JOIN articles a ON a.id = n.composant_id
       LEFT JOIN mv_stock_actuel s ON s.article_id = n.composant_id
       WHERE n.article_parent = $1
+        AND n.version_id = fn_nomenclature_par_defaut($1)
         AND n.actif = true
         AND (n.date_fin IS NULL OR n.date_fin >= CURRENT_DATE)
       ORDER BY a.reference

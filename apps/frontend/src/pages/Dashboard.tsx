@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../store/auth.context';
 import api from '../services/api';
+import IntelligenceDashboard from '../components/IntelligenceDashboard';
 
 // ── Types ─────────────────────────────────────────────────────
 interface Kpis {
@@ -281,6 +282,8 @@ export default function Dashboard() {
         </div>
       </div>
 
+      <IntelligenceDashboard />
+
       {/* ── Alerte banner ── */}
       {hasAlerts && (
         <div style={{
@@ -455,7 +458,7 @@ export default function Dashboard() {
             { icon: '🛒', label: 'Commandes achat', sub: 'En cours', path: '/achats/commandes', color: '#4FC3F7' },
             { icon: '🏭', label: 'Ordres de fab.', sub: 'Lancés', path: '/production/ordres', color: '#4FC3F7' },
             { icon: '⚠️', label: 'Non-conformités', sub: 'Ouvertes', path: '/qualite/nc', color: '#FB923C' },
-            { icon: '🚚', label: 'Expéditions', sub: 'À expédier', path: '/expeditions/commandes', color: '#A78BFA' },
+            { icon: '🚚', label: 'Ventes', sub: 'Commandes à livrer', path: '/ventes/commandes', color: '#A78BFA' },
             { icon: '📊', label: 'Reporting', sub: 'KPIs', path: '/reporting', color: '#34D399' },
           ].map((m, i) => (
             <button

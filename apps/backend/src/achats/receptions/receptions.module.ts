@@ -5,7 +5,9 @@ import {
 import { ApiTags, ApiBearerAuth, ApiOperation, ApiQuery } from '@nestjs/swagger';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, DataSource } from 'typeorm';
-import { IsUUID, IsNumber, IsOptional, IsString, IsDateString, Min } from 'class-validator';
+import {
+  IsNumber, IsOptional, IsString, IsDateString, Min,
+} from 'class-validator';
 import { ApiProperty } from '@nestjs/swagger';
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
@@ -19,14 +21,15 @@ import { JwtAuthGuard, RolesGuard } from '../../auth/guards/auth.guard';
 import { Roles, CurrentUser, JwtUser } from '../../auth/decorators/auth.decorators';
 import { UserRole } from '../../database/entities/enums';
 
+import { IsUuid } from '../../common/validators/is-uuid';
 // ── DTOs ─────────────────────────────────────────────────────────────────────
 export class CreateReceptionDto {
   @ApiProperty()
-  @IsUUID()
+  @IsUuid()
   commandeAchatId: string;
 
   @ApiProperty()
-  @IsUUID()
+  @IsUuid()
   siteId: string;
 
   @ApiProperty({ required: false })
@@ -40,11 +43,11 @@ export class CreateReceptionDto {
 
 export class CreateLigneReceptionDto {
   @ApiProperty()
-  @IsUUID()
+  @IsUuid()
   ligneCaId: string;
 
   @ApiProperty()
-  @IsUUID()
+  @IsUuid()
   articleId: string;
 
   @ApiProperty()
@@ -52,7 +55,7 @@ export class CreateLigneReceptionDto {
   quantiteRecue: number;
 
   @ApiProperty({ required: false })
-  @IsOptional() @IsUUID()
+  @IsOptional() @IsUuid()
   emplacementId?: string;
 
   @ApiProperty({ required: false })
@@ -213,22 +216,25 @@ export class MrpService {
   async calculerBesoinsNets(horizonJours = 30) {
     const result = await this.dataSource.query(`
       WITH besoins_bruts AS (
-        SELECT
-          n.composant_id AS article_id,
-          a.reference,
-          a.designation,
-          a.unite_mesure,
-          a.delai_reappro_jours,
-          SUM(n.qte_avec_perte * of.quantite_prevue) AS besoin_brut,
-          MIN(of.date_debut_prevue) AS date_besoin
-        FROM ordres_fabrication of
-        JOIN nomenclatures n ON n.article_parent = of.article_id
-          AND n.actif = true
-          AND (n.date_fin IS NULL OR n.date_fin >= CURRENT_DATE)
-        JOIN articles a ON a.id = n.composant_id
-        WHERE of.statut IN ('PLANIFIE', 'VALIDE')
-          AND of.date_debut_prevue <= CURRENT_DATE + ($1 || ' days')::INTERVAL
-        GROUP BY n.composant_id, a.reference, a.designation, a.unite_mesure, a.delai_reappro_jours
+        -- OF confirmés : composants restant à consommer ; OF brouillons : nomenclature choisie (ou par défaut)
+        SELECT b.article_id, a.reference, a.designation, a.unite_mesure, a.delai_reappro_jours,
+               SUM(b.q) AS besoin_brut, MIN(b.date_besoin) AS date_besoin
+        FROM (
+          SELECT c.article_id, c.qte_prevue - c.qte_consommee AS q, of.date_debut_prevue AS date_besoin
+          FROM ordres_fabrication of JOIN of_composants c ON c.of_id = of.id
+          WHERE of.statut IN ('VALIDE', 'LANCE', 'EN_COURS', 'SUSPENDU', 'TERMINE')
+          UNION ALL
+          SELECT n.composant_id, n.qte_avec_perte * of.quantite_prevue / v.quantite_base, of.date_debut_prevue
+          FROM ordres_fabrication of
+          JOIN versions_nomenclature v ON v.id = COALESCE(of.nomenclature_version_id, fn_nomenclature_par_defaut(of.article_id))
+          JOIN nomenclatures n ON n.version_id = v.id AND n.actif = true
+            AND (n.date_fin IS NULL OR n.date_fin >= CURRENT_DATE)
+          WHERE of.statut = 'PLANIFIE'
+        ) b
+        JOIN articles a ON a.id = b.article_id
+        WHERE b.q > 0
+          AND (b.date_besoin IS NULL OR b.date_besoin <= CURRENT_DATE + ($1 || ' days')::INTERVAL)
+        GROUP BY b.article_id, a.reference, a.designation, a.unite_mesure, a.delai_reappro_jours
       ),
       stock_dispo AS (
         SELECT article_id, COALESCE(SUM(stock_disponible), 0) AS stock

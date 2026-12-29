@@ -1,10 +1,16 @@
 import { useState, useEffect, useCallback } from 'react';
 import api from '../../services/api';
+import { OrganisationTab, HabilitationsTab, AffectationsTab, EquipesTab, ActiviteTab, FicheEmploye } from './Organisation';
 
 // ── Types ─────────────────────────────────────────────────────
 const TABS = [
   { id: 'dashboard', label: '📊 Dashboard RH' },
+  { id: 'organisation', label: '🏭 Qui fait quoi' },
   { id: 'employes', label: '👥 Employés' },
+  { id: 'habilitations', label: '🎖️ Habilitations' },
+  { id: 'affectations', label: '📌 Affectations' },
+  { id: 'equipes', label: '🕒 Équipes' },
+  { id: 'activite', label: '🧾 Activité' },
   { id: 'presences', label: '🕐 Présences' },
   { id: 'conges', label: '🏖️ Congés' },
   { id: 'competences', label: '🎯 Compétences' },
@@ -72,7 +78,8 @@ function DashboardRH({ kpis }: { kpis: any }) {
         <KpiCard icon="👥" label="Effectif actif" value={effectif?.actifs} sub={`${effectif?.nb_services} services`} color={sc.blue} />
         <KpiCard icon="📋" label="CDI" value={effectif?.cdi} sub={`${effectif?.cdd} CDD · ${effectif?.interim} Intérim`} color="#34D399" />
         <KpiCard icon="💶" label="Masse salariale" value={couts?.masse_salariale ? `${Number(couts.masse_salariale).toLocaleString('fr-FR')}` : '—'} unit="€/mois" color="#A78BFA" />
-        <KpiCard icon="💰" label="Coût total MO" value={couts?.cout_mo_mois ? `${Number(couts.cout_mo_mois).toLocaleString('fr-FR')}` : '—'} unit="€/mois" color="#F87171" sub={`Moy. ${Number(couts?.cout_mo_moyen || 0).toFixed(0)}€/pers`} />
+        <KpiCard icon="💰" label="Coût MO validé du mois" value={couts?.cout_mo_mois != null ? Number(couts.cout_mo_mois).toLocaleString('fr-FR') : '—'} unit="€/mois" color="#F87171"
+          sub={`${couts?.fiches_validees || 0} fiche(s) validée(s) · ${couts?.fiches_brouillon || 0} brouillon(s)`} />
         <KpiCard icon="🏖️" label="Congés en attente" value={conges?.en_attente} sub={`${conges?.a_venir} à venir`} color="#FCD34D" />
         <KpiCard icon="📚" label="Formations" value={formations?.total} sub={`${formations?.planifiees} planifiées · ${Number(formations?.cout_total || 0).toFixed(0)}€`} color="#4FC3F7" />
       </div>
@@ -189,10 +196,14 @@ function EmployesTab({ employes, onSelect, showCreate, setShowCreate, onRefresh 
             <div style={{ fontSize: 14, fontWeight: 700, color: sc.text }}>{e.prenom} {e.nom}</div>
             <div style={{ fontSize: 11, color: sc.muted2, marginTop: 2 }}>{e.matricule} · {e.poste}</div>
             {e.service && <div style={{ fontSize: 11, color: sc.muted, marginTop: 2 }}>{e.service}</div>}
+            <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginTop: 6, flexWrap: 'wrap' }}>
+              {e.equipe_code && <Badge label={e.equipe_code} color={e.equipe_couleur} />}
+              <span style={{ fontSize: 11, color: e.affecte_a ? sc.text : '#FCD34D' }}>📌 {e.affecte_a || 'Sans affectation'}</span>
+            </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 10, paddingTop: 10, borderTop: `1px solid rgba(79,195,247,0.06)` }}>
               <span style={{ fontSize: 11, color: sc.muted2 }}>💶 {Number(e.taux_horaire).toFixed(2)} €/h</span>
               <span style={{ fontSize: 11, color: sc.muted2 }}>⏰ {e.nb_heures_semaine}h/sem</span>
-              <span style={{ fontSize: 11, color: sc.blue }}>🎯 {e.nb_competences} comp.</span>
+              <span style={{ fontSize: 11, color: sc.blue }}>🎖️ {e.nb_habilitations ?? 0} habil.</span>
             </div>
           </div>
         ))}
@@ -381,7 +392,8 @@ function CoutsMoTab({ coutsMensuel, coutsMoOf }: any) {
       </Card>
 
       <Card>
-        <SectionTitle>Coût MO par ordre de fabrication</SectionTitle>
+        <SectionTitle>Coût RH estimé par ordre de fabrication</SectionTitle>
+        <p style={{ color: sc.muted2, fontSize: 12 }}>Temps déclarés × taux horaire chargé actuel de chaque opérateur. Les tarifs historiques peuvent différer.</p>
         <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
           <thead>
             <tr>{['OF','Article','Qté prévue','Qté produite','Heures prod.','Coût MO estimé'].map(h => (
@@ -389,14 +401,17 @@ function CoutsMoTab({ coutsMensuel, coutsMoOf }: any) {
             ))}</tr>
           </thead>
           <tbody>
-            {coutsMoOf.map((row: any) => (
+            {coutsMoOf == null && <tr><td colSpan={6}>Calcul des coûts indisponible. Actualisez la page.</td></tr>}
+            {(coutsMoOf || []).map((row: any) => (
               <tr key={row.of_ref}>
                 <td style={{ padding: '9px 12px', color: sc.blue, fontWeight: 600, borderBottom: `1px solid rgba(79,195,247,0.04)`, fontFamily: 'monospace' }}>{row.of_ref}</td>
                 <td style={{ padding: '9px 12px', color: sc.muted2, borderBottom: `1px solid rgba(79,195,247,0.04)` }}>{row.article}</td>
                 <td style={{ padding: '9px 12px', color: sc.muted2, borderBottom: `1px solid rgba(79,195,247,0.04)` }}>{row.quantite_prevue}</td>
                 <td style={{ padding: '9px 12px', color: sc.text, borderBottom: `1px solid rgba(79,195,247,0.04)` }}>{row.quantite_produite}</td>
                 <td style={{ padding: '9px 12px', color: sc.muted2, borderBottom: `1px solid rgba(79,195,247,0.04)` }}>{Number(row.heures_prod).toFixed(2)} h</td>
-                <td style={{ padding: '9px 12px', color: '#A78BFA', fontWeight: 700, borderBottom: `1px solid rgba(79,195,247,0.04)` }}>{Number(row.cout_mo_estime).toLocaleString('fr-FR')} €</td>
+                <td style={{ padding: '9px 12px', color: '#A78BFA', fontWeight: 700, borderBottom: `1px solid rgba(79,195,247,0.04)` }}>{row.cout_mo_estime == null
+                  ? (Number(row.declarations_sans_taux) > 0 ? 'Taux manquant' : 'Temps non renseigné')
+                  : `${Number(row.cout_mo_estime).toLocaleString('fr-FR')} €`}</td>
               </tr>
             ))}
           </tbody>
@@ -514,7 +529,7 @@ export default function RhPage() {
   const [data, setData] = useState<any>({ kpis: null, employes: [], conges: [], formations: [], competences: [], fiches: [], presences: [], coutsMensuel: [], coutsMoOf: [] });
   const [loading, setLoading] = useState(true);
   const [showCreate, setShowCreate] = useState(false);
-  const [, setSelectedEmploye] = useState<string | null>(null);
+  const [selectedEmploye, setSelectedEmploye] = useState<string | null>(null);
 
   const fetchAll = useCallback(async () => {
     try {
@@ -527,7 +542,7 @@ export default function RhPage() {
         api.get('/rh/fiches-paie').then(r => r.data).catch(() => []),
         api.get('/rh/presences').then(r => r.data).catch(() => []),
         api.get('/rh/cout-mo-mensuel').then(r => r.data).catch(() => []),
-        api.get('/rh/cout-mo-of').then(r => r.data).catch(() => []),
+        api.get('/rh/cout-mo-of').then(r => r.data).catch(() => null),
       ]);
       setData({ kpis, employes, conges, formations, competences, fiches, presences, coutsMensuel, coutsMoOf });
       setLoading(false);
@@ -566,6 +581,12 @@ export default function RhPage() {
       </div>
 
       {tab === 'dashboard' && <DashboardRH kpis={data.kpis} />}
+      {tab === 'organisation' && <OrganisationTab onFiche={setSelectedEmploye} />}
+      {tab === 'habilitations' && <HabilitationsTab onFiche={setSelectedEmploye} />}
+      {tab === 'affectations' && <AffectationsTab onFiche={setSelectedEmploye} />}
+      {tab === 'equipes' && <EquipesTab onFiche={setSelectedEmploye} />}
+      {tab === 'activite' && <ActiviteTab onFiche={setSelectedEmploye} />}
+      {selectedEmploye && <FicheEmploye id={selectedEmploye} onClose={() => setSelectedEmploye(null)} onChange={fetchAll} />}
       {tab === 'employes' && <EmployesTab employes={data.employes} onSelect={setSelectedEmploye} showCreate={showCreate} setShowCreate={setShowCreate} onRefresh={fetchAll} />}
       {tab === 'conges' && <CongesTab conges={data.conges} employes={data.employes} onRefresh={fetchAll} />}
       {tab === 'presences' && (

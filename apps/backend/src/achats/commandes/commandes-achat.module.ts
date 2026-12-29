@@ -6,8 +6,7 @@ import { ApiTags, ApiBearerAuth, ApiOperation, ApiQuery } from '@nestjs/swagger'
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, DataSource } from 'typeorm';
 import {
-  IsUUID, IsNumber, IsOptional, IsString,
-  IsDateString, IsEnum, Min, IsArray, ValidateNested,
+  IsNumber, IsOptional, IsString, IsDateString, IsEnum, Min, IsArray, ValidateNested,
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import { ApiProperty } from '@nestjs/swagger';
@@ -21,14 +20,15 @@ import { JwtAuthGuard, RolesGuard } from '../../auth/guards/auth.guard';
 import { Roles, CurrentUser, JwtUser } from '../../auth/decorators/auth.decorators';
 import { UserRole } from '../../database/entities/enums';
 
+import { IsUuid } from '../../common/validators/is-uuid';
 // ── DTOs ─────────────────────────────────────────────────────────────────────
 export class CreateCommandeAchatDto {
   @ApiProperty()
-  @IsUUID()
+  @IsUuid()
   fournisseurId: string;
 
   @ApiProperty()
-  @IsUUID()
+  @IsUuid()
   siteLivraisonId: string;
 
   @ApiProperty({ required: false })
@@ -58,7 +58,7 @@ export class CreateCommandeAchatDto {
 
 export class CreateLigneCADto {
   @ApiProperty()
-  @IsUUID()
+  @IsUuid()
   articleId: string;
 
   @ApiProperty({ required: false })
@@ -86,7 +86,7 @@ export class CreateLigneCADto {
   tolerancePct?: number;
 
   @ApiProperty({ required: false })
-  @IsOptional() @IsUUID()
+  @IsOptional() @IsUuid()
   demandeAchatId?: string;
 }
 

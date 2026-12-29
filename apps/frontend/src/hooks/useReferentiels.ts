@@ -50,6 +50,38 @@ export const useDesactiverArticle = () => {
   });
 };
 
+// ── Couleurs et variantes (plasturgie) ───────────────────────────────────────
+export const useCouleurs = () =>
+  useQuery({
+    queryKey: ['couleurs'],
+    queryFn: () => api.get('/couleurs').then(r => r.data),
+    staleTime: 60_000,
+  });
+
+export const useActionCouleur = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, data, supprimer }: { id?: string; data?: any; supprimer?: boolean }) =>
+      (supprimer ? api.delete(`/couleurs/${id}`) : id ? api.put(`/couleurs/${id}`, data) : api.post('/couleurs', data)).then(r => r.data),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['couleurs'] }); qc.invalidateQueries({ queryKey: ['articles'] }); },
+  });
+};
+
+export const useVariantes = (modeleId?: string) =>
+  useQuery({
+    queryKey: ['articles', 'variantes', modeleId],
+    queryFn: () => api.get(`/articles/${modeleId}/variantes`).then(r => r.data),
+    enabled: !!modeleId,
+  });
+
+export const useCreerVariantes = (modeleId: string) => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (couleurIds: string[]) => api.post(`/articles/${modeleId}/variantes`, { couleurIds }).then(r => r.data),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['articles'] }),
+  });
+};
+
 // ── Fournisseurs ──────────────────────────────────────────────────────────────
 export const useFournisseurs = (filters: Record<string, any> = {}) => {
   const params = new URLSearchParams();
@@ -157,6 +189,14 @@ export const useCreatePosteCharge = () => {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (data: any) => api.post('/postes-charge', data).then(r => r.data),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['postes-charge'] }),
+  });
+};
+
+export const useUpdatePosteCharge = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, data }: { id: string; data: any }) => api.put(`/postes-charge/${id}`, data).then(r => r.data),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['postes-charge'] }),
   });
 };

@@ -5,6 +5,7 @@ import {
 import { Article } from './article.entity';
 import { Client } from './fournisseur.entity';
 import { Lot, MouvementStock } from './stock.entity';
+import { Site } from './site.entity';
 import { StatutCommandeClient, UserRole } from './enums';
 
 @Entity('commandes_clients')
@@ -49,8 +50,26 @@ export class CommandeClient {
   @Column({ name: 'montant_ht', type: 'decimal', precision: 14, scale: 2, default: 0 })
   montantHt: number;
 
+  @Column({ name: 'montant_tva', type: 'decimal', precision: 14, scale: 2, default: 0 })
+  montantTva: number;
+
+  @Column({ name: 'montant_ttc', type: 'decimal', precision: 14, scale: 2, default: 0 })
+  montantTtc: number;
+
   @Column({ type: 'text', nullable: true })
   notes: string;
+
+  /** Devis d'origine (si la commande vient d'un devis accepté) */
+  @Column({ name: 'devis_id', type: 'uuid', nullable: true })
+  devisId: string;
+
+  /** Site d'expédition (stock débité par les BL) */
+  @Column({ name: 'site_id', type: 'uuid', nullable: true })
+  siteId: string;
+
+  @ManyToOne(() => Site, { nullable: true })
+  @JoinColumn({ name: 'site_id' })
+  site: Site;
 
   @Column({ name: 'created_by' })
   createdBy: string;
@@ -95,6 +114,12 @@ export class LigneCommandeClient {
 
   @Column({ name: 'prix_unitaire', type: 'decimal', precision: 14, scale: 4 })
   prixUnitaire: number;
+
+  @Column({ name: 'remise_pct', type: 'decimal', precision: 5, scale: 2, default: 0 })
+  remisePct: number;
+
+  @Column({ name: 'taux_tva', type: 'decimal', precision: 5, scale: 2, default: 20 })
+  tauxTva: number;
 
   @Column({ name: 'date_livr_souhaitee', type: 'date', nullable: true })
   dateLivrSouhaitee: Date;
@@ -180,6 +205,14 @@ export class LigneBl {
 
   @Column({ type: 'decimal', precision: 12, scale: 3 })
   quantite: number;
+
+  /** Ligne de commande livrée (suivi des reliquats et facturation) */
+  @Column({ name: 'ligne_commande_id', type: 'uuid', nullable: true })
+  ligneCommandeId: string;
+
+  @ManyToOne(() => LigneCommandeClient, { nullable: true, onDelete: 'SET NULL' })
+  @JoinColumn({ name: 'ligne_commande_id' })
+  ligneCommande: LigneCommandeClient;
 
   @Column({ name: 'mouvement_id', nullable: true })
   mouvementId: string;

@@ -23,7 +23,7 @@ export default function DemandesAchatPage() {
   const [commentaireRefus, setCommentaireRefus] = useState('');
 
   const { data: das, isLoading } = useDemandesAchat({ statut: statutFilter || undefined });
-  const { data: articlesData } = useArticles({ limit: 100 });
+  const { data: articlesData } = useArticles({ limit: 200, achetable: 'true' });
   const { data: sites } = useSites();
   const createDA = useCreateDemandeAchat();
   const valider = useValiderDA();

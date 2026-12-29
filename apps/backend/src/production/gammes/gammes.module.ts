@@ -6,8 +6,7 @@ import { ApiTags, ApiBearerAuth, ApiOperation, ApiQuery } from '@nestjs/swagger'
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import {
-  IsUUID, IsNumber, IsOptional, IsString,
-  IsBoolean, Min, IsArray,
+  IsNumber, IsOptional, IsString, IsBoolean, Min, IsArray, IsIn,
 } from 'class-validator';
 import { ApiProperty } from '@nestjs/swagger';
 import { Module } from '@nestjs/common';
@@ -19,10 +18,11 @@ import { JwtAuthGuard, RolesGuard } from '../../auth/guards/auth.guard';
 import { Roles } from '../../auth/decorators/auth.decorators';
 import { UserRole } from '../../database/entities/enums';
 
+import { IsUuid } from '../../common/validators/is-uuid';
 // ── DTOs ─────────────────────────────────────────────────────────────────────
 export class CreateGammeDto {
   @ApiProperty()
-  @IsUUID()
+  @IsUuid()
   articleId: string;
 
   @ApiProperty({ example: 'GME-CHASSIS-001' })
@@ -48,7 +48,7 @@ export class CreateOperationDto {
   libelle: string;
 
   @ApiProperty()
-  @IsUUID()
+  @IsUuid()
   posteChargeId: string;
 
   @ApiProperty({ required: false, default: 0, description: 'Temps préparation en minutes' })
@@ -78,6 +78,22 @@ export class CreateOperationDto {
   @ApiProperty({ required: false, type: [Number], description: 'Numéros des opérations prédécesseurs' })
   @IsOptional() @IsArray()
   predecesseurs?: number[];
+
+  @ApiProperty({ required: false, description: 'Instructions affichées à l\'opérateur' })
+  @IsOptional() @IsString()
+  instructions?: string;
+
+  @ApiProperty({ required: false, enum: ['MANUEL', 'CALCULE'], description: 'CALCULE = moyenne des derniers OF réalisés' })
+  @IsOptional() @IsIn(['MANUEL', 'CALCULE'])
+  modeDuree?: 'MANUEL' | 'CALCULE';
+
+  @ApiProperty({ required: false, default: 10 })
+  @IsOptional() @IsNumber() @Min(1)
+  nbOfCalcul?: number;
+
+  @ApiProperty({ required: false })
+  @IsOptional() @IsUuid()
+  machineId?: string;
 }
 
 // ── Service ───────────────────────────────────────────────────────────────────
@@ -101,10 +117,14 @@ export class GammesService {
   async findOne(id: string) {
     const g = await this.repo.findOne({
       where: { id },
-      relations: ['article', 'operations', 'operations.posteCharge'],
+      relations: ['article', 'operations', 'operations.posteCharge', 'operations.machine'],
     });
     if (!g) throw new NotFoundException(`Gamme ${id} introuvable`);
-    return g;
+    g.operations.sort((a, b) => a.numeroOp - b.numeroOp);
+    // Nomenclatures qui utilisent cette gamme
+    const nomenclatures = await this.repo.manager.query(
+      `SELECT id, version, libelle, statut FROM versions_nomenclature WHERE gamme_id = $1 ORDER BY sequence`, [id]);
+    return { ...g, nomenclatures } as any;
   }
 
   async findActive(articleId: string) {
@@ -121,12 +141,7 @@ export class GammesService {
     });
     if (exists) throw new ConflictException(`Gamme version ${dto.version || '1.0'} existe déjà pour cet article`);
 
-    // Désactiver l'ancienne gamme active si elle existe
-    await this.repo.update(
-      { articleId: dto.articleId, statut: 'ACTIF' },
-      { statut: 'REVISE' },
-    );
-
+    // Plusieurs gammes actives possibles (une par nomenclature, comme dans Odoo)
     const gamme = this.repo.create({
       ...dto,
       version: dto.version || '1.0',
@@ -164,23 +179,29 @@ export class GammesService {
   }
 
   async deleteOperation(id: string) {
-    await this.opRepo.delete(id);
+    await this.repo.manager.transaction(async (em) => {
+      const [{ n }] = await em.query('SELECT count(*)::int AS n FROM declarations_production WHERE operation_id = $1', [id]);
+      if (n) throw new BadRequestException('Opération déjà utilisée en production : elle ne peut pas être supprimée');
+      await em.query('UPDATE nomenclatures SET operation_id = NULL WHERE operation_id = $1', [id]);
+      await em.query('UPDATE nomenclature_sous_produits SET operation_id = NULL WHERE operation_id = $1', [id]);
+      await em.delete(OperationGamme, id);
+    });
   }
 
   // Calcul temps total de la gamme pour une quantité
   async calculerTemps(gammeId: string, quantite: number) {
     const gamme = await this.findOne(gammeId);
-    const temps = gamme.operations.map(op => ({
+    const temps = gamme.operations.map((op: any) => ({
       numeroOp: op.numeroOp,
       libelle: op.libelle,
       poste: op.posteCharge?.libelle,
-      tempsPreparation: op.tempsPreparation,
-      tempsProduction: op.tempsUnitaire * quantite,
-      tempsNettoyage: op.tempsNettoyage,
-      tempsTotal: op.tempsPreparation + (op.tempsUnitaire * quantite) + op.tempsNettoyage,
+      tempsPreparation: Number(op.tempsPreparation),
+      tempsProduction: Number(op.tempsUnitaire) * quantite,
+      tempsNettoyage: Number(op.tempsNettoyage),
+      tempsTotal: Number(op.tempsPreparation) + (Number(op.tempsUnitaire) * quantite) + Number(op.tempsNettoyage),
     }));
 
-    const totalMinutes = temps.reduce((acc, t) => acc + t.tempsTotal, 0);
+    const totalMinutes = temps.reduce((acc: number, t: any) => acc + t.tempsTotal, 0);
     return {
       gammeId,
       quantite,
@@ -208,7 +229,7 @@ export class GammesController {
 
   @Get(':id')
   @ApiOperation({ summary: 'Détail d\'une gamme avec opérations' })
-  findOne(@Param('id', ParseUUIDPipe) id: string) {
+  findOne(@Param('id') id: string) {
     return this.service.findOne(id);
   }
 
@@ -216,7 +237,7 @@ export class GammesController {
   @ApiOperation({ summary: 'Calcul temps total de la gamme pour une quantité' })
   @ApiQuery({ name: 'quantite', required: true, type: Number })
   calculerTemps(
-    @Param('id', ParseUUIDPipe) id: string,
+    @Param('id') id: string,
     @Query('quantite') quantite: number,
   ) {
     return this.service.calculerTemps(id, Number(quantite));
@@ -232,7 +253,7 @@ export class GammesController {
   @Put(':id')
   @Roles(UserRole.ADMIN, UserRole.RESP_PROD)
   @ApiOperation({ summary: 'Modifier une gamme' })
-  update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: CreateGammeDto) {
+  update(@Param('id') id: string, @Body() dto: CreateGammeDto) {
     return this.service.update(id, dto);
   }
 
@@ -240,7 +261,7 @@ export class GammesController {
   @Roles(UserRole.ADMIN, UserRole.RESP_PROD)
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ summary: 'Mettre une gamme en OBSOLETE' })
-  obsolete(@Param('id', ParseUUIDPipe) id: string) {
+  obsolete(@Param('id') id: string) {
     return this.service.obsolete(id);
   }
 
@@ -248,7 +269,7 @@ export class GammesController {
   @Roles(UserRole.ADMIN, UserRole.RESP_PROD)
   @ApiOperation({ summary: 'Ajouter une opération à la gamme — US-052' })
   addOperation(
-    @Param('id', ParseUUIDPipe) id: string,
+    @Param('id') id: string,
     @Body() dto: CreateOperationDto,
   ) {
     return this.service.addOperation(id, dto);
@@ -258,7 +279,7 @@ export class GammesController {
   @Roles(UserRole.ADMIN, UserRole.RESP_PROD)
   @ApiOperation({ summary: 'Modifier une opération' })
   updateOperation(
-    @Param('opId', ParseUUIDPipe) opId: string,
+    @Param('opId') opId: string,
     @Body() dto: CreateOperationDto,
   ) {
     return this.service.updateOperation(opId, dto);
@@ -268,7 +289,7 @@ export class GammesController {
   @Put('operations/:opId/supprimer')
   @Roles(UserRole.ADMIN, UserRole.RESP_PROD)
   @ApiOperation({ summary: 'Supprimer une opération' })
-  deleteOperation(@Param('opId', ParseUUIDPipe) opId: string) {
+  deleteOperation(@Param('opId') opId: string) {
     return this.service.deleteOperation(opId);
   }
 }

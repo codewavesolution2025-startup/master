@@ -23,12 +23,14 @@ const NAV_ITEMS = [
       { label: 'Clients', path: '/referentiels/clients' },
       { label: 'Sites', path: '/referentiels/sites' },
       { label: 'Postes de charge', path: '/referentiels/postes-charge' },
+      { label: 'Ateliers & machines', path: '/referentiels/ressources' },
     ],
   },
   {
     label: 'Stocks', icon: '▣', path: '/stock', module: 'stock',
     children: [
       { label: 'Vue actuelle', path: '/stock/actuel' },
+      { label: 'Magasins', path: '/stock/magasins' },
       { label: 'Lots', path: '/stock/lots' },
       { label: 'Mouvements', path: '/stock/mouvements' },
       { label: 'Inventaires', path: '/stock/inventaires' },
@@ -50,6 +52,12 @@ const NAV_ITEMS = [
       { label: 'Ordres de fabrication', path: '/production/ordres' },
       { label: 'Nomenclatures', path: '/production/nomenclatures' },
       { label: 'Gammes', path: '/production/gammes' },
+      { label: 'Supervision machines', path: '/production/supervision' },
+      { label: 'Cellule robotisée', path: '/production/robotique' },
+      { label: 'Ordonnancement intelligent', path: '/production/ordonnancement' },
+      { label: 'Replanification après incident', path: '/production/replanification' },
+      { label: 'Décisions économiques', path: '/production/decisions-economiques' },
+      { label: 'Arrêts machine', path: '/production/arrets' },
     ],
   },
   {
@@ -57,14 +65,19 @@ const NAV_ITEMS = [
     children: [
       { label: 'Plans contrôle', path: '/qualite/plans' },
       { label: 'Contrôles', path: '/qualite/controles' },
+        { label: 'Détection des dérives', path: '/qualite/derive' },
       { label: 'Non-conformités', path: '/qualite/nc' },
     ],
   },
   {
-    label: 'Expéditions', icon: '◁', path: '/expeditions', module: 'expeditions',
+    label: 'Ventes', icon: '◁', path: '/ventes', module: 'ventes',
     children: [
-      { label: 'Commandes clients', path: '/expeditions/commandes' },
-      { label: 'Bons livraison', path: '/expeditions/bons-livraison' },
+      { label: 'Tableau des ventes', path: '/ventes/tableau' },
+      { label: 'Devis', path: '/ventes/devis' },
+      { label: 'Commandes clients', path: '/ventes/commandes' },
+      { label: 'Livraisons', path: '/ventes/livraisons' },
+      { label: 'Factures', path: '/ventes/factures' },
+      { label: 'Tarifs', path: '/ventes/tarifs' },
     ],
   },
   {
@@ -75,7 +88,7 @@ const NAV_ITEMS = [
       { label: 'Écarts', path: '/reporting/ecarts' },
     ],
   },
-  { label: 'RH', icon: '👥', path: '/rh', module: 'rh', always: true },
+  { label: 'RH', icon: '👥', path: '/rh', module: 'rh' },
   { label: 'Portefeuille Clients', icon: '🏭', path: '/admin/deploiements', module: 'admin', always: true },
 ];
 

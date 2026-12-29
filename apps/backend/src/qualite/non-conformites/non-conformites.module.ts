@@ -6,8 +6,7 @@ import { ApiTags, ApiBearerAuth, ApiOperation, ApiQuery } from '@nestjs/swagger'
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, DataSource } from 'typeorm';
 import {
-  IsUUID, IsOptional, IsString, IsEnum,
-  IsNumber, IsArray, IsBoolean, Min, IsDateString,
+  IsOptional, IsString, IsEnum, IsNumber, IsArray, IsBoolean, Min, IsDateString,
 } from 'class-validator';
 import { ApiProperty } from '@nestjs/swagger';
 import { Module } from '@nestjs/common';
@@ -19,6 +18,7 @@ import { JwtAuthGuard, RolesGuard } from '../../auth/guards/auth.guard';
 import { Roles, CurrentUser, JwtUser } from '../../auth/decorators/auth.decorators';
 import { UserRole } from '../../database/entities/enums';
 
+import { IsUuid } from '../../common/validators/is-uuid';
 // ── DTOs ─────────────────────────────────────────────────────────────────────
 export class CreateNonConformiteDto {
   @ApiProperty({ enum: ['RECEPTION', 'PRODUCTION', 'CLIENT'] })
@@ -26,19 +26,19 @@ export class CreateNonConformiteDto {
   typeDetection: string;
 
   @ApiProperty({ required: false })
-  @IsOptional() @IsUUID()
+  @IsOptional() @IsUuid()
   controleId?: string;
 
   @ApiProperty({ required: false })
-  @IsOptional() @IsUUID()
+  @IsOptional() @IsUuid()
   ofId?: string;
 
   @ApiProperty({ required: false })
-  @IsOptional() @IsUUID()
+  @IsOptional() @IsUuid()
   fournisseurId?: string;
 
   @ApiProperty()
-  @IsUUID()
+  @IsUuid()
   articleId: string;
 
   @ApiProperty({ required: false, type: [String] })
@@ -72,7 +72,7 @@ export class PrendreDecisionDto {
   actionCorrective: string;
 
   @ApiProperty({ description: 'UUID du responsable de l\'action corrective' })
-  @IsUUID()
+  @IsUuid()
   responsableAc: string;
 
   @ApiProperty({ description: 'Date limite pour l\'action corrective' })

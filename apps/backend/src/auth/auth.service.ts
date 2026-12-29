@@ -81,6 +81,7 @@ export class AuthService {
         nom:    user.nom,
         prenom: user.prenom,
         role:   user.role,
+        siteId: user.siteId,
       },
     };
   }

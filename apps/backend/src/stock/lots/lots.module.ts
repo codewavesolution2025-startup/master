@@ -6,8 +6,7 @@ import { ApiTags, ApiBearerAuth, ApiOperation, ApiQuery } from '@nestjs/swagger'
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, LessThan, MoreThanOrEqual } from 'typeorm';
 import {
-  IsString, IsOptional, IsNumber, IsEnum,
-  IsDateString, IsUUID, Min, IsBoolean,
+  IsString, IsOptional, IsNumber, IsEnum, IsDateString, Min, IsBoolean,
 } from 'class-validator';
 import { ApiProperty } from '@nestjs/swagger';
 import { Module } from '@nestjs/common';
@@ -19,6 +18,7 @@ import { JwtAuthGuard, RolesGuard } from '../../auth/guards/auth.guard';
 import { Roles, CurrentUser, JwtUser } from '../../auth/decorators/auth.decorators';
 import { UserRole } from '../../database/entities/enums';
 
+import { IsUuid } from '../../common/validators/is-uuid';
 // ── DTOs ─────────────────────────────────────────────────────────────────────
 export class CreateLotDto {
   @ApiProperty({ example: 'LOT-2026-001234' })
@@ -26,15 +26,15 @@ export class CreateLotDto {
   numero?: string;
 
   @ApiProperty()
-  @IsUUID()
+  @IsUuid()
   articleId: string;
 
   @ApiProperty()
-  @IsUUID()
+  @IsUuid()
   siteId: string;
 
   @ApiProperty({ required: false })
-  @IsOptional() @IsUUID()
+  @IsOptional() @IsUuid()
   emplacementId?: string;
 
   @ApiProperty({ required: false })
@@ -42,11 +42,11 @@ export class CreateLotDto {
   lotFournisseur?: string;
 
   @ApiProperty({ required: false })
-  @IsOptional() @IsUUID()
+  @IsOptional() @IsUuid()
   fournisseurId?: string;
 
   @ApiProperty({ required: false })
-  @IsOptional() @IsUUID()
+  @IsOptional() @IsUuid()
   commandeAchatId?: string;
 
   @ApiProperty({ required: false })
